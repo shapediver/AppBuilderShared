@@ -152,6 +152,7 @@ export async function uploadParameterFile(
 	const url = httpsUrl(request.url);
 	const response = await downloadFile(url);
 	if (!response.ok) {
+		await response.body?.cancel().catch(() => undefined);
 		throw new Error(`File download failed (${response.status}).`);
 	}
 	if (response.body === null) {

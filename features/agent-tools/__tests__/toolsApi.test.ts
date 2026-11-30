@@ -1194,9 +1194,14 @@ describe("uploadParameterFile over ToolsApi", () => {
 				throw new Error("upload called");
 			},
 		);
+		const body = new ReadableStream<Uint8Array>({
+			start(controller) {
+				controller.enqueue(new Uint8Array([9]));
+			},
+		});
 		const {client, connector, parameter} = await connect({
 			max: 1024,
-			fetchImpl: jest.fn(async () => downloadResponse(500, null, null)),
+			fetchImpl: jest.fn(async () => downloadResponse(500, null, body)),
 			uploadFileStream,
 		});
 
@@ -1209,6 +1214,10 @@ describe("uploadParameterFile over ToolsApi", () => {
 		).rejects.toThrow("File download failed (500).");
 		expect(parameter.state.uiValue).toBe("");
 		expect(uploadFileStream).not.toHaveBeenCalled();
+		await expect(body.getReader().read()).resolves.toEqual({
+			value: undefined,
+			done: true,
+		});
 		connector.cancel();
 	});
 });
