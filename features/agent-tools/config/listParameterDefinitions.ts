@@ -50,6 +50,8 @@ const ListParameterDefinitionItemSchema = z.object({
 	tooltip: z.string().optional(),
 	min: z.number().nullable().optional(),
 	max: z.number().nullable().optional(),
+	/** MIME types for a file parameter. `[]` when the definition has none. */
+	format: z.array(z.string()).optional(),
 	/** Slider step for Float, Int, Even, and Odd. */
 	step: z.number().optional(),
 	decimalplaces: z.number().nullable().optional(),
@@ -85,6 +87,7 @@ export const SUPPORTED_PARAMETER_TYPES: string[] = [
 	"Bool",
 	"Color",
 	"Even",
+	"File",
 	"Float",
 	"Int",
 	"Odd",

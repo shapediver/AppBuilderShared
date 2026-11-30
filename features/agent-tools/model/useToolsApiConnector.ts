@@ -8,6 +8,7 @@ import {
 	TOOLS_API_TIMEOUT_MS,
 	type IAgentConfigReply,
 	type IAgentSessionInfo,
+	type IUploadParameterFileResult,
 } from "../config/toolsApi";
 import type {
 	IToolsApiConnector,
@@ -78,6 +79,14 @@ export type UseToolsApiConnectorProps = {
 	 * Omit → that call throws.
 	 */
 	refreshJwtToken?: () => Promise<string>;
+	/**
+	 * Downloads an https file into a file parameter. Read at call time from
+	 * a ref, so a session that opens after handshake still uploads.
+	 * Omit → that call throws.
+	 */
+	uploadParameterFile?: (
+		input: unknown,
+	) => Promise<IUploadParameterFileResult>;
 };
 
 /**
@@ -153,6 +162,7 @@ export function useToolsApiConnector(
 		askUserQuestion,
 		modelState,
 		refreshJwtToken,
+		uploadParameterFile,
 	} = props;
 
 	const resolvedGenericToolsRef = useRef(resolvedGenericTools);
@@ -175,6 +185,8 @@ export function useToolsApiConnector(
 	modelStateRef.current = modelState;
 	const refreshJwtTokenRef = useRef(refreshJwtToken);
 	refreshJwtTokenRef.current = refreshJwtToken;
+	const uploadParameterFileRef = useRef(uploadParameterFile);
+	uploadParameterFileRef.current = uploadParameterFile;
 	const [peerConnected, setPeerConnected] = useState(false);
 
 	useEffect(() => {
@@ -210,6 +222,13 @@ export function useToolsApiConnector(
 						return refresh();
 					},
 					askUserQuestionRef.current,
+					(input: unknown) => {
+						const upload = uploadParameterFileRef.current;
+						if (!upload) {
+							throw new Error("File upload is not available.");
+						}
+						return upload(input);
+					},
 				);
 				if (effectAbandoned) {
 					// cancel() rejects an in-flight handshake. Attach a handler

@@ -1,12 +1,16 @@
 /**
  * @jest-environment jsdom
  */
+import type {IShapeDiverParameter} from "@AppBuilderLib/entities/parameter/config/parameter";
 import type {
 	ICrossWindowApi,
 	ICrossWindowFactory,
 	ICrossWindowPeerInfo,
 } from "@AppBuilderLib/shared/config/crosswindowapi/crosswindowapi";
 import {useResolvedThemeStore} from "@AppBuilderLib/shared/model/useResolvedThemeStore";
+import {ResParameterType} from "@shapediver/sdk.geometry-api-sdk-v2";
+import type {ISessionApi} from "@shapediver/viewer.session";
+import {ReadableStream} from "node:stream/web";
 import type {IAppBuilderAgent} from "../../appbuilder/config/appbuilderagent";
 import {ToolsApi, ToolsApiFactoryClass} from "../api/toolsApi";
 import {
@@ -33,6 +37,7 @@ import {
 	unknownToolResult,
 } from "../lib/executeResolvedTool";
 import {listToolsFromResolved} from "../lib/listToolsFromResolved";
+import {uploadParameterFile} from "../lib/uploadParameterFile";
 
 function screenshotOnlyAgent(): IAppBuilderAgent {
 	return {
@@ -1022,6 +1027,188 @@ describe("ToolsApiConnectorFactoryClass defaults", () => {
 		const client = new ToolsApi(mock);
 		await Promise.all([connector.peerIsReady, client.peerIsReady]);
 		await expect(client.getSessionInfo()).resolves.toEqual(sessionInfo);
+		connector.cancel();
+	});
+});
+
+const UPLOADED_FILE_ID = "11111111-1111-4111-8111-111111111111";
+
+/**
+ * jsdom in this suite has no Response constructor. The operation only reads
+ * ok, status, Content-Type, and body.
+ */
+function downloadResponse(
+	status: number,
+	contentType: string | null,
+	body: ReadableStream<Uint8Array> | null,
+): Response {
+	return {
+		ok: status >= 200 && status < 300,
+		status,
+		body,
+		headers: {
+			get(name: string) {
+				return name.toLowerCase() === "content-type"
+					? contentType
+					: null;
+			},
+		},
+	} as Response;
+}
+
+function fileParameter(max: number) {
+	return {
+		definition: {
+			id: "file-1",
+			name: "Upload",
+			type: ResParameterType.FILE,
+			max,
+		},
+		state: {uiValue: ""},
+	};
+}
+
+describe("uploadParameterFile over ToolsApi", () => {
+	const originalFetch = globalThis.fetch;
+
+	afterEach(() => {
+		globalThis.fetch = originalFetch;
+	});
+
+	async function connect(args: {
+		max: number;
+		fetchImpl: typeof fetch;
+		uploadFileStream: ISessionApi["uploadFileStream"];
+	}) {
+		const parameter = fileParameter(args.max);
+		globalThis.fetch = args.fetchImpl;
+		const mock = createMockCrossWindowApi();
+		const connector = new ToolsApiConnector(
+			resolveToolset(undefined),
+			stubHandlers(),
+			mock,
+			undefined,
+			undefined,
+			undefined,
+			[],
+			undefined,
+			undefined,
+			undefined,
+			undefined,
+			undefined,
+			(input) =>
+				uploadParameterFile(input, {
+					getControllerNamespace: () => "session-1",
+					getParameters: () => [
+						parameter as unknown as IShapeDiverParameter<unknown>,
+					],
+					getSession: () =>
+						({
+							uploadFileStream: args.uploadFileStream,
+						}) as ISessionApi,
+				}),
+		);
+		const client = new ToolsApi(mock);
+		await Promise.all([connector.peerIsReady, client.peerIsReady]);
+		return {client, connector, parameter};
+	}
+
+	it("returns the uploaded file id and does not write the parameter", async () => {
+		const uploadFileStream = jest.fn<ISessionApi["uploadFileStream"]>(
+			async () => UPLOADED_FILE_ID,
+		);
+		const {client, connector, parameter} = await connect({
+			max: 1024,
+			fetchImpl: jest.fn(async () =>
+				downloadResponse(
+					200,
+					"model/gltf-binary",
+					new ReadableStream<Uint8Array>({
+						start(controller) {
+							controller.enqueue(new Uint8Array([1, 2, 3, 4, 5]));
+							controller.close();
+						},
+					}),
+				),
+			),
+			uploadFileStream,
+		});
+
+		await expect(
+			client.uploadParameterFile({
+				name: "Upload",
+				url: "https://files.example/model.bin",
+				size: 5,
+			}),
+		).resolves.toEqual({fileId: UPLOADED_FILE_ID});
+		expect(parameter.state.uiValue).toBe("");
+		expect(uploadFileStream).toHaveBeenCalledWith(
+			"file-1",
+			expect.objectContaining({
+				size: 5,
+				format: "model/gltf-binary",
+				stream: expect.any(ReadableStream),
+			}),
+		);
+		const {tools} = await client.listTools();
+		expect(tools.map((tool) => tool.name)).toEqual([
+			...IN_SCOPE_GENERIC_TOOL_NAMES,
+		]);
+		expect(tools.map((tool) => tool.name)).not.toContain(
+			"uploadParameterFile",
+		);
+		connector.cancel();
+	});
+
+	it("rejects a declared size above the maximum before download", async () => {
+		const fetchImpl = jest.fn(async () => {
+			throw new Error("fetch called");
+		});
+		const uploadFileStream = jest.fn<ISessionApi["uploadFileStream"]>(
+			async () => {
+				throw new Error("upload called");
+			},
+		);
+		const {client, connector, parameter} = await connect({
+			max: 4,
+			fetchImpl,
+			uploadFileStream,
+		});
+
+		await expect(
+			client.uploadParameterFile({
+				name: "Upload",
+				url: "https://files.example/model.bin",
+				size: 5,
+			}),
+		).rejects.toThrow("File size 5 exceeds the maximum of 4 bytes.");
+		expect(parameter.state.uiValue).toBe("");
+		expect(fetchImpl).not.toHaveBeenCalled();
+		expect(uploadFileStream).not.toHaveBeenCalled();
+		connector.cancel();
+	});
+
+	it("rejects a failed download and does not write the parameter", async () => {
+		const uploadFileStream = jest.fn<ISessionApi["uploadFileStream"]>(
+			async () => {
+				throw new Error("upload called");
+			},
+		);
+		const {client, connector, parameter} = await connect({
+			max: 1024,
+			fetchImpl: jest.fn(async () => downloadResponse(500, null, null)),
+			uploadFileStream,
+		});
+
+		await expect(
+			client.uploadParameterFile({
+				name: "Upload",
+				url: "https://files.example/model.bin",
+				size: 5,
+			}),
+		).rejects.toThrow("File download failed (500).");
+		expect(parameter.state.uiValue).toBe("");
+		expect(uploadFileStream).not.toHaveBeenCalled();
 		connector.cancel();
 	});
 });

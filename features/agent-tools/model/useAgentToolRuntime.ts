@@ -49,6 +49,11 @@ export type UseAgentToolRuntimeResult = {
 	 * Sent on ToolsApi `getAgentConfig`; never a WebMCP or ToolsApi tool.
 	 */
 	askUserQuestion: boolean;
+	/**
+	 * File upload for ToolsApi. Not a tool. Reads the namespace, parameters,
+	 * and session when the agent calls.
+	 */
+	uploadParameterFile: (input: unknown) => Promise<{fileId: string}>;
 };
 
 /**
@@ -88,12 +93,13 @@ export function useAgentToolRuntime(
 			? undefined
 			: agentRef.current;
 	const resolvedGenericTools = resolveToolset(agentConfig);
-	const {toolHandlers, resolvedSpecificTools} = useAgentToolHandlers({
-		namespace: namespace ?? "",
-		appBuilderData,
-		resolvedGenericTools,
-		resolvedSpecificTools: resolveSpecificTools(agentConfig),
-	});
+	const {toolHandlers, resolvedSpecificTools, uploadParameterFile} =
+		useAgentToolHandlers({
+			namespace: namespace ?? "",
+			appBuilderData,
+			resolvedGenericTools,
+			resolvedSpecificTools: resolveSpecificTools(agentConfig),
+		});
 
 	return {
 		resolvedGenericTools,
@@ -102,5 +108,6 @@ export function useAgentToolRuntime(
 		snapshotComplete,
 		agentConfig,
 		askUserQuestion: isAskUserQuestionAllowed(agentConfig),
+		uploadParameterFile,
 	};
 }

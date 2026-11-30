@@ -20,6 +20,7 @@ import {
 	MESSAGE_TYPE_REFRESH_JWT_TOKEN,
 	MESSAGE_TYPE_THEME_UPDATED,
 	MESSAGE_TYPE_TOOLS_API_HANDSHAKE,
+	MESSAGE_TYPE_UPLOAD_PARAMETER_FILE,
 	TOOLS_API_NAME_AGENT,
 	TOOLS_API_NAME_APP,
 	TOOLS_API_TIMEOUT_MS,
@@ -30,6 +31,7 @@ import {
 	type IExecuteToolData,
 	type IToolsApiCreateModelStateData,
 	type IToolsApiImportModelStateData,
+	type IUploadParameterFileResult,
 } from "../config/toolsApi";
 import type {
 	IToolsApiConnector,
@@ -89,6 +91,9 @@ export class ToolsApiConnector implements IToolsApiConnector {
 		modelState?: IToolsApiModelStateHandlers,
 		refreshJwtToken?: () => Promise<string>,
 		askUserQuestion?: boolean,
+		uploadParameterFile?: (
+			input: unknown,
+		) => Promise<IUploadParameterFileResult>,
 	) {
 		this.#crossWindowApi = crossWindowApi;
 		this.#listenerCancels.push(
@@ -177,6 +182,17 @@ export class ToolsApiConnector implements IToolsApiConnector {
 				},
 			),
 		);
+		this.#listenerCancels.push(
+			crossWindowApi.on(
+				MESSAGE_TYPE_UPLOAD_PARAMETER_FILE,
+				async (data: unknown) => {
+					if (!uploadParameterFile) {
+						throw new Error("File upload is not available.");
+					}
+					return uploadParameterFile(data);
+				},
+			),
+		);
 		this.peerIsReady = crossWindowApi.handshake(
 			MESSAGE_TYPE_TOOLS_API_HANDSHAKE,
 			options?.timeout,
@@ -241,6 +257,9 @@ export class ToolsApiConnectorFactoryClass implements IToolsApiConnectorFactory 
 		modelState?: IToolsApiModelStateHandlers,
 		refreshJwtToken?: () => Promise<string>,
 		askUserQuestion?: boolean,
+		uploadParameterFile?: (
+			input: unknown,
+		) => Promise<IUploadParameterFileResult>,
 	): Promise<IToolsApiConnector> {
 		const optionsWithTimeout = withDefaultTimeout(options);
 		const api = await this.crossWindowFactory.getWindowApi(
@@ -262,6 +281,7 @@ export class ToolsApiConnectorFactoryClass implements IToolsApiConnectorFactory 
 			modelState,
 			refreshJwtToken,
 			askUserQuestion,
+			uploadParameterFile,
 		);
 	}
 }

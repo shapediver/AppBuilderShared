@@ -162,17 +162,64 @@ describe("mapParameterDefinition", () => {
 	it("marks unsupported types as not settable", () => {
 		const param = createMockParameter({
 			definition: {
+				id: "drawing-1",
+				name: "Sketch",
+				type: ResParameterType.DRAWING,
+			} as IShapeDiverParameter<any>["definition"],
+		});
+
+		expect(mapParameterDefinition(param)).toEqual({
+			id: "drawing-1",
+			name: "Sketch",
+			type: ResParameterType.DRAWING,
+			settable: false,
+		});
+	});
+
+	it("maps a file definition with format and max", () => {
+		const param = createMockParameter({
+			definition: {
 				id: "file-1",
 				name: "Upload",
 				type: ResParameterType.FILE,
+				format: ["model/gltf-binary"],
+				max: 1024,
+				defval: "old-file",
 			} as IShapeDiverParameter<any>["definition"],
+			state: {
+				uiValue: "current-file",
+			} as IShapeDiverParameter<any>["state"],
 		});
 
 		expect(mapParameterDefinition(param)).toEqual({
 			id: "file-1",
 			name: "Upload",
 			type: ResParameterType.FILE,
-			settable: false,
+			settable: true,
+			format: ["model/gltf-binary"],
+			max: 1024,
+		});
+	});
+
+	it("maps a file definition with no format and no max", () => {
+		const param = createMockParameter({
+			definition: {
+				id: "file-2",
+				name: "Upload",
+				type: ResParameterType.FILE,
+			} as IShapeDiverParameter<any>["definition"],
+			state: {
+				uiValue: "current-file",
+			} as IShapeDiverParameter<any>["state"],
+		});
+
+		expect(mapParameterDefinition(param)).toEqual({
+			id: "file-2",
+			name: "Upload",
+			type: ResParameterType.FILE,
+			settable: true,
+			format: [],
+			max: null,
 		});
 	});
 });

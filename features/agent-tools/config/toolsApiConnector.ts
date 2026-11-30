@@ -12,6 +12,7 @@ import type {
 	IToolsApiCreateModelStateResult,
 	IToolsApiImportModelStateData,
 	IToolsApiImportModelStateResult,
+	IUploadParameterFileResult,
 } from "./toolsApi";
 
 /**
@@ -84,5 +85,8 @@ export interface IToolsApiConnectorFactory {
 		modelState?: IToolsApiModelStateHandlers,
 		refreshJwtToken?: () => Promise<string>,
 		askUserQuestion?: boolean,
+		uploadParameterFile?: (
+			input: unknown,
+		) => Promise<IUploadParameterFileResult>,
 	): Promise<IToolsApiConnector>;
 }

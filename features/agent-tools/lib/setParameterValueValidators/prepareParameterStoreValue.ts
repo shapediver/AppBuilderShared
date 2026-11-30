@@ -3,6 +3,7 @@ import {selectionValueSchema} from "@AppBuilderLib/features/agent-tools/config/l
 import type {DecomposedColorFormat} from "@AppBuilderLib/shared/lib/colors";
 import {composeSdColor} from "@AppBuilderLib/shared/lib/colors";
 import {ResParameterType} from "@shapediver/sdk.geometry-api-sdk-v2";
+import {UuidGenerator} from "@shapediver/viewer.session";
 import {
 	type AgentSelectionSettings,
 	getSelectionSettings,
@@ -149,6 +150,31 @@ function canonicalValidatorMessage(
 	}
 }
 
+/**
+ * Stores a file id or "". Any other value is an error. Checked before
+ * `isValid`, and this does not upload the file.
+ */
+function prepareFileParameterStoreValue(
+	parameter: IShapeDiverParameter<any>,
+	value: ParameterValueInput,
+): ParameterValuePrepareResult {
+	if (value === "") {
+		return {success: true, storeValue: ""};
+	}
+	if (
+		typeof value === "string" &&
+		value.length === 36 &&
+		UuidGenerator.instance.validate(value)
+	) {
+		return {success: true, storeValue: value};
+	}
+	const name = parameter.definition.displayname || parameter.definition.name;
+	return {
+		success: false,
+		message: `Value ${JSON.stringify(value)} is not valid for parameter "${name}" (File). Use a file id or "".`,
+	};
+}
+
 function invalidValueMessage(
 	parameter: IShapeDiverParameter<any>,
 	value: ParameterValueInput,
@@ -173,6 +199,9 @@ export function prepareParameterStoreValue(
 	const type = parameter.definition.type;
 	const selection = getSelectionSettings(parameter.definition);
 
+	if (type === ResParameterType.FILE) {
+		return prepareFileParameterStoreValue(parameter, value);
+	}
 	if (isColorObject(value) && type !== ResParameterType.COLOR) {
 		return {success: false, message: COLOR_ON_NON_COLOR_MESSAGE};
 	}

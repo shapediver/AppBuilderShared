@@ -20,9 +20,11 @@ import {
 	MESSAGE_TYPE_REFRESH_JWT_TOKEN,
 	MESSAGE_TYPE_THEME_UPDATED,
 	MESSAGE_TYPE_TOOLS_API_HANDSHAKE,
+	MESSAGE_TYPE_UPLOAD_PARAMETER_FILE,
 	TOOLS_API_NAME_AGENT,
 	TOOLS_API_NAME_APP,
 	TOOLS_API_TIMEOUT_MS,
+	UPLOAD_PARAMETER_FILE_TIMEOUT_MS,
 	type IAgentConfigReply,
 	type IAgentSessionInfo,
 	type IAgentTheme,
@@ -30,6 +32,8 @@ import {
 	type IToolsApiCreateModelStateResult,
 	type IToolsApiImportModelStateData,
 	type IToolsApiImportModelStateResult,
+	type IUploadParameterFileData,
+	type IUploadParameterFileResult,
 } from "../config/toolsApi";
 
 function withDefaultTimeout(
@@ -202,6 +206,21 @@ export class ToolsApi implements IToolsApi {
 			MESSAGE_TYPE_IMPORT_MODEL_STATE,
 			data,
 			this.#timeout,
+		);
+	}
+
+	/**
+	 * Download and upload a file parameter. This call uses
+	 * {@link UPLOAD_PARAMETER_FILE_TIMEOUT_MS}, not the client default.
+	 */
+	async uploadParameterFile(
+		data: IUploadParameterFileData,
+	): Promise<IUploadParameterFileResult> {
+		await this.peerIsReady;
+		return this.#crossWindowApi.send(
+			MESSAGE_TYPE_UPLOAD_PARAMETER_FILE,
+			data,
+			UPLOAD_PARAMETER_FILE_TIMEOUT_MS,
 		);
 	}
 }

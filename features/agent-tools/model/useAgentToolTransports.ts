@@ -94,6 +94,7 @@ export function useAgentToolTransports(
 		createThreadOnLoad,
 		askUserQuestion: runtime.askUserQuestion,
 		modelState,
+		uploadParameterFile: runtime.uploadParameterFile,
 	});
 
 	return {...runtime, peerConnected};
