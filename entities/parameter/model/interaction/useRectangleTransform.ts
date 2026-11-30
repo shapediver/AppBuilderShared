@@ -167,6 +167,8 @@ export function useRectangleTransform(
 			minimumSelection: rectangleTransformProps.minimumSelection ?? 0,
 			maximumSelection: rectangleTransformProps.maximumSelection ?? 1,
 			deselectOnEmpty: rectangleTransformProps.deselectOnEmpty ?? false,
+			occludeBySceneGeometry:
+				rectangleTransformProps.occludeBySceneGeometry,
 		} as ISelectionParameterProps;
 	}, [rectangleTransformProps]);
 
