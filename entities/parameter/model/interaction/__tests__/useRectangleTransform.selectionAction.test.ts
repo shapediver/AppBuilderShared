@@ -16,6 +16,8 @@ const mockRectangleTransform = jest.fn();
 const mockGizmos: {close: jest.Mock}[] = [];
 // the activate argument the last useSelection call received
 let mockSelectionActive: boolean | undefined;
+// the settings the last useSelection call received
+let mockSelectionSettings: {occludeBySceneGeometry?: boolean} | undefined;
 
 jest.mock("@AppBuilderLib/shared/lib/logger", () => ({
 	Logger: {warn: jest.fn()},
@@ -105,10 +107,11 @@ jest.mock("../useRectangleTransformEvents", () => {
 jest.mock("../useSelection", () => ({
 	useSelection: (
 		_viewportId: string,
-		settings: {nameFilter: string[]},
+		settings: {nameFilter: string[]; occludeBySceneGeometry?: boolean},
 		activate: boolean,
 	) => {
 		mockSelectionActive = activate;
+		mockSelectionSettings = settings;
 		return mockUseSelection(settings.nameFilter);
 	},
 }));
@@ -345,4 +348,29 @@ describe("suspended rectangle transform", () => {
 		expect(lastGizmoNodes()).toEqual([sceneNode("Boxes.box_1")]);
 		expect(result.current).toEqual(["Boxes.box_1"]);
 	});
+});
+
+describe("occludeBySceneGeometry on a rectangle transform", () => {
+	beforeEach(() => {
+		resetSelectionActionTargets();
+		exclusiveSelection.reset();
+	});
+
+	it.each([true, false, undefined])(
+		"passes %s on to the selection settings",
+		(occludeBySceneGeometry) => {
+			renderHook(() =>
+				useRectangleTransform(
+					["session"],
+					"viewport",
+					rectangleProps("Boxes.box_1", {occludeBySceneGeometry}),
+					true,
+				),
+			);
+
+			expect(mockSelectionSettings?.occludeBySceneGeometry).toBe(
+				occludeBySceneGeometry,
+			);
+		},
+	);
 });

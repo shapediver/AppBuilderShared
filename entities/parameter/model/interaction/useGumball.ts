@@ -146,6 +146,7 @@ export function useGumball(
 			minimumSelection: gumballProps.minimumSelection ?? 0,
 			maximumSelection: gumballProps.maximumSelection ?? Infinity,
 			deselectOnEmpty: gumballProps.deselectOnEmpty ?? false,
+			occludeBySceneGeometry: gumballProps.occludeBySceneGeometry,
 		} as ISelectionParameterProps;
 	}, [gumballProps]);
 
