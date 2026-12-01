@@ -20,18 +20,19 @@ import type {
 	ResolvedSpecificTool,
 } from "../config/resolveSpecificTools";
 import type {ResolvedGenericTool} from "../config/resolveToolset";
-import type {IUploadParameterFileResult} from "../config/toolsApi";
+import type {
+	IToolsApiGetDownloadExportFileResult,
+	IUploadParameterFileResult,
+} from "../config/toolsApi";
 import type {IToolsApiHandlerMap} from "../config/toolsApiConnector";
 import {uploadParameterFile as runUploadParameterFile} from "../lib/uploadParameterFile";
 import type {AgentToolsDeps} from "./agentToolsDeps";
 import {buildAgentToolsDeps} from "./buildAgentToolsDeps";
 import {collectFilteredParameters} from "./collectFilteredParameters";
 import {
-	GET_DOWNLOAD_EXPORT_FILE,
-	LIST_DOWNLOAD_EXPORT_FILES,
 	handleGetDownloadExportFile,
-	handleListDownloadExportFiles,
-	type DownloadExportHandlers,
+	handleListExportDefinitions,
+	handleRequestExport,
 } from "./downloadExportTools";
 import {handleGetCamera} from "./handlers/getCamera";
 import {handleGetOutput} from "./handlers/getOutput";
@@ -74,7 +75,9 @@ export function useAgentToolHandlers(args: {
 }): {
 	toolHandlers: AgentToolHandlerMap;
 	resolvedSpecificTools: ExecutableSpecificTool[];
-	downloadExportHandlers: DownloadExportHandlers;
+	getDownloadExportFile: (
+		input: unknown,
+	) => Promise<IToolsApiGetDownloadExportFileResult>;
 	uploadParameterFile: (
 		input: unknown,
 	) => Promise<IUploadParameterFileResult>;
@@ -174,17 +177,39 @@ export function useAgentToolHandlers(args: {
 				handleGetScreenshot(input, depsRef.current),
 			[GenericToolName.GetOutput]: (input) =>
 				handleGetOutput(input, depsRef.current),
+			[GenericToolName.ListExportDefinitions]: (input) =>
+				handleListExportDefinitions(
+					input,
+					settingsForTool(
+						resolvedGenericToolsRef.current,
+						GenericToolName.ListExportDefinitions,
+					),
+					depsRef.current,
+				),
+			[GenericToolName.RequestExport]: (input) =>
+				handleRequestExport(
+					input,
+					// Sharing ListExportDefinitions settings is intentional.
+					settingsForTool(
+						resolvedGenericToolsRef.current,
+						GenericToolName.ListExportDefinitions,
+					),
+					depsRef.current,
+				),
 		}),
 		[],
 	);
 
-	const downloadExportHandlers = useMemo<DownloadExportHandlers>(
-		() => ({
-			[LIST_DOWNLOAD_EXPORT_FILES]: (input) =>
-				handleListDownloadExportFiles(input, depsRef.current),
-			[GET_DOWNLOAD_EXPORT_FILE]: (input) =>
-				handleGetDownloadExportFile(input, depsRef.current),
-		}),
+	const getDownloadExportFile = useMemo(
+		() => (input: unknown) =>
+			handleGetDownloadExportFile(
+				input,
+				settingsForTool(
+					resolvedGenericToolsRef.current,
+					GenericToolName.ListExportDefinitions,
+				),
+				depsRef.current,
+			),
 		[],
 	);
 
@@ -222,7 +247,7 @@ export function useAgentToolHandlers(args: {
 	return {
 		toolHandlers,
 		resolvedSpecificTools: executableSpecificTools,
-		downloadExportHandlers,
+		getDownloadExportFile,
 		uploadParameterFile,
 	};
 }

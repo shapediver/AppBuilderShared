@@ -1,36 +1,15 @@
+import type {ListExportDefinitionsToolSettings} from "@AppBuilderLib/features/appbuilder/config/appbuilderagent";
 import {z} from "@AppBuilderLib/shared/lib/zod";
+import {listExportDefinitionsInputSchema} from "../config/listExportDefinitions";
+import {requestExportInputSchema} from "../config/requestExport";
+import type {IToolsApiGetDownloadExportFileResult} from "../config/toolsApi";
+import {
+	filterExportsForAgent,
+	type AgentExportDefinition,
+	type NamespacedExport,
+} from "../lib/filterExportsForAgent";
+import {formatToolInputError} from "../lib/formatToolInputError";
 import {runParsedTool} from "../lib/runParsedTool";
-import {zodToJsonSchema, type JsonSchema} from "../lib/zodToJsonSchema";
-
-export const LIST_DOWNLOAD_EXPORT_FILES = "list_download_export_files";
-export const GET_DOWNLOAD_EXPORT_FILE = "get_download_export_file";
-
-export const DOWNLOAD_EXPORT_TOOL_NAMES = [
-	LIST_DOWNLOAD_EXPORT_FILES,
-	GET_DOWNLOAD_EXPORT_FILE,
-] as const;
-
-export type DownloadExportToolName =
-	(typeof DOWNLOAD_EXPORT_TOOL_NAMES)[number];
-
-export type DownloadExportListEntry = {
-	name: DownloadExportToolName;
-	description: string;
-	inputSchema: JsonSchema;
-};
-
-/**
- * readOnlyHint stays false because request runs the export and can upload
- * file parameters. LIST_TOOLS does not copy this field.
- */
-type DownloadExportTool = DownloadExportListEntry & {
-	annotations: {readOnlyHint: false};
-};
-
-const listInputSchema = z.strictObject({
-	name: z.string().min(1),
-	namespace: z.string().optional(),
-});
 
 const fileInputSchema = z.strictObject({
 	name: z.string().min(1),
@@ -39,76 +18,37 @@ const fileInputSchema = z.strictObject({
 	maximumBytes: z.number().int().nonnegative().optional(),
 });
 
-const LIST_DESCRIPTION =
-	"Lists the files of one download export. Returns the count, the name, and the size in bytes when the size is known. " +
-	"Input: { name, namespace? }. name matches id, name, or displayname. " +
-	"Omit namespace for the controller session. An empty namespace stays empty. " +
-	"Success: { success: true, count, files: [{ name, size? }], message? }. " +
-	"Failure: { success: false, message }. This tool runs the export.";
+export type ListedExportDefinition = {
+	id: string;
+	name: string;
+	namespace: string;
+	type: string;
+	displayname?: string;
+	description?: string;
+};
 
-const FILE_DESCRIPTION =
-	"Returns one file from a download export as base64. maximumBytes limits the file byte length, not the base64 length. " +
-	"Omit maximumBytes to apply no limit. Input: { name, index, namespace?, maximumBytes? }. " +
-	"index is the 0-based position in the kept file list. " +
-	"Success: { success: true, name, contents, contentType? }. contents is standard base64 of the raw bytes. " +
-	"Failure: { success: false, message }. This tool runs the export.";
+/** Size is present only when known, including 0. contentType is present only when non-empty. */
+export type RequestedExportFile = {
+	name: string;
+	size?: number;
+	contentType?: string;
+};
 
-const DOWNLOAD_EXPORT_TOOLS: readonly DownloadExportTool[] = [
-	{
-		name: LIST_DOWNLOAD_EXPORT_FILES,
-		description: LIST_DESCRIPTION,
-		inputSchema: zodToJsonSchema(listInputSchema),
-		annotations: {readOnlyHint: false},
-	},
-	{
-		name: GET_DOWNLOAD_EXPORT_FILE,
-		description: FILE_DESCRIPTION,
-		inputSchema: zodToJsonSchema(fileInputSchema),
-		annotations: {readOnlyHint: false},
-	},
-];
-
-export const DOWNLOAD_EXPORT_TOOL_DEFINITIONS: readonly DownloadExportListEntry[] =
-	DOWNLOAD_EXPORT_TOOLS.map(({name, description, inputSchema}) => ({
-		name,
-		description,
-		inputSchema,
-	}));
-
-export type ListedDownloadFile = {name: string; size: number} | {name: string};
-
-export type ListDownloadExportFilesSuccess =
+export type RequestExportSuccess =
 	| {
 			success: true;
 			count: number;
-			files: ListedDownloadFile[];
+			files: RequestedExportFile[];
 			message: string;
 	  }
-	| {success: true; count: number; files: ListedDownloadFile[]};
+	| {success: true; count: number; files: RequestedExportFile[]};
 
-export type GetDownloadExportFileSuccess =
-	| {success: true; name: string; contents: string; contentType: string}
-	| {success: true; name: string; contents: string};
-
-export type DownloadExportFailure = {
+export type RequestExportFailure = {
 	success: false;
 	message: string;
 };
 
-export type ListDownloadExportFilesResult =
-	ListDownloadExportFilesSuccess | DownloadExportFailure;
-
-export type GetDownloadExportFileResult =
-	GetDownloadExportFileSuccess | DownloadExportFailure;
-
-export type DownloadExportHandlers = {
-	[LIST_DOWNLOAD_EXPORT_FILES]: (
-		input: unknown,
-	) => Promise<ListDownloadExportFilesResult>;
-	[GET_DOWNLOAD_EXPORT_FILE]: (
-		input: unknown,
-	) => Promise<GetDownloadExportFileResult>;
-};
+export type RequestExportResult = RequestExportSuccess | RequestExportFailure;
 
 /** Empty href is legal here and is not fetched. */
 export type DownloadExportPart = {
@@ -152,6 +92,7 @@ export type DownloadExportDeps = {
 		namespace: string,
 		name: string,
 	): DownloadExportHandle | undefined;
+	listExports(namespace: string): AgentExportDefinition[];
 };
 
 type FileByteLength =
@@ -193,24 +134,37 @@ type ReadBytes =
 	| {readonly kind: "too-big"}
 	| {readonly kind: "error"; readonly message: string};
 
-export function isDownloadExportToolName(
-	name: string,
-): name is DownloadExportToolName {
-	return (
-		name === LIST_DOWNLOAD_EXPORT_FILES || name === GET_DOWNLOAD_EXPORT_FILE
-	);
+/** Lists exposed export definitions. Does not request the export or fetch file bytes. */
+export async function handleListExportDefinitions(
+	input: unknown,
+	settings: ListExportDefinitionsToolSettings,
+	deps: DownloadExportDeps,
+): Promise<{
+	exports: ListedExportDefinition[];
+	errors?: {name: string; message: string}[];
+}> {
+	try {
+		listExportDefinitionsInputSchema.parse(input ?? {});
+		return {
+			exports: exposedExports(deps, settings).map(toListedExport),
+		};
+	} catch (e) {
+		return {exports: [], ...formatToolInputError(e)};
+	}
 }
 
-export async function handleListDownloadExportFiles(
+export async function handleRequestExport(
 	input: unknown,
+	settings: ListExportDefinitionsToolSettings,
 	deps: DownloadExportDeps,
-): Promise<ListDownloadExportFilesResult> {
+): Promise<RequestExportResult> {
 	return runParsedTool(
-		listInputSchema,
+		requestExportInputSchema,
 		input,
 		async (parsed) => {
 			const loaded = await loadKeptDownloadFiles(
 				deps,
+				settings,
 				parsed.name,
 				parsed.namespace,
 			);
@@ -231,16 +185,19 @@ export async function handleListDownloadExportFiles(
 	);
 }
 
+/** Same exposure rules as `request_export`, then the file byte read. */
 export async function handleGetDownloadExportFile(
 	input: unknown,
+	settings: ListExportDefinitionsToolSettings,
 	deps: DownloadExportDeps,
-): Promise<GetDownloadExportFileResult> {
+): Promise<IToolsApiGetDownloadExportFileResult> {
 	return runParsedTool(
 		fileInputSchema,
 		input,
 		async (parsed) => {
 			const loaded = await loadKeptDownloadFiles(
 				deps,
+				settings,
 				parsed.name,
 				parsed.namespace,
 			);
@@ -267,7 +224,7 @@ export async function handleGetDownloadExportFile(
 	);
 }
 
-function fail(message: string): DownloadExportFailure {
+function fail(message: string): RequestExportFailure {
 	return {
 		success: false,
 		message: message.length > 0 ? message : "Download export failed.",
@@ -382,8 +339,81 @@ function classifyKept(
 	};
 }
 
+function exportNamespaces(
+	settings: ListExportDefinitionsToolSettings,
+	controllerNamespace: string,
+): string[] {
+	if (settings.exports !== undefined) {
+		return [
+			...new Set(
+				settings.exports.map(
+					(ref) => ref.sessionId ?? controllerNamespace,
+				),
+			),
+		];
+	}
+	return settings.filter?.sessionIds ?? [controllerNamespace];
+}
+
+function namespacedExports(
+	deps: DownloadExportDeps,
+	settings: ListExportDefinitionsToolSettings,
+): NamespacedExport[] {
+	return exportNamespaces(settings, deps.controllerNamespace).flatMap(
+		(namespace) =>
+			deps.listExports(namespace).map((definition) => ({
+				namespace,
+				definition,
+			})),
+	);
+}
+
+function exposedExports(
+	deps: DownloadExportDeps,
+	settings: ListExportDefinitionsToolSettings,
+): NamespacedExport[] {
+	return filterExportsForAgent({
+		exports: namespacedExports(deps, settings),
+		controllerNamespace: deps.controllerNamespace,
+		settings,
+	});
+}
+
+function isExposedDownload(
+	deps: DownloadExportDeps,
+	settings: ListExportDefinitionsToolSettings,
+	namespace: string,
+	handle: DownloadExportHandle,
+): boolean {
+	return exposedExports(deps, settings).some(
+		(item) =>
+			item.namespace === namespace && item.definition.id === handle.id,
+	);
+}
+
+function toListedExport(item: NamespacedExport): ListedExportDefinition {
+	const listed: ListedExportDefinition = {
+		id: item.definition.id,
+		name: item.definition.name,
+		namespace: item.namespace,
+		type: item.definition.type,
+	};
+	if (item.definition.displayname !== undefined) {
+		listed.displayname = item.definition.displayname;
+	}
+	if (item.description !== undefined) {
+		listed.description = item.description;
+	}
+	return listed;
+}
+
+/**
+ * Lookup, then reject a non-download even when it is outside the exposed set.
+ * A download that is not exposed is reported as not found and is not requested.
+ */
 async function loadKeptDownloadFiles(
 	deps: DownloadExportDeps,
+	settings: ListExportDefinitionsToolSettings,
 	name: string,
 	namespace: string | undefined,
 ): Promise<LoadedDownload> {
@@ -397,6 +427,9 @@ async function loadKeptDownloadFiles(
 			kind: "failure",
 			message: `Export "${name}" is not a download export.`,
 		};
+	}
+	if (!isExposedDownload(deps, settings, selectedNamespace, handle)) {
+		return {kind: "failure", message: `Export "${name}" was not found.`};
 	}
 	let delivery: DownloadExportDelivery;
 	try {
@@ -535,12 +568,16 @@ function bytesToBase64(bytes: Uint8Array): string {
 function listSuccess(
 	files: readonly KeptDownloadFile[],
 	message: string | undefined,
-): ListDownloadExportFilesSuccess {
-	const listed = files.map((file): ListedDownloadFile => {
+): RequestExportSuccess {
+	const listed = files.map((file): RequestedExportFile => {
+		const item: RequestedExportFile = {name: file.name};
 		if (file.byteLength.kind === "known") {
-			return {name: file.name, size: file.byteLength.bytes};
+			item.size = file.byteLength.bytes;
 		}
-		return {name: file.name};
+		if (file.contentType !== undefined) {
+			item.contentType = file.contentType;
+		}
+		return item;
 	});
 	if (message !== undefined) {
 		return {success: true, count: listed.length, files: listed, message};
@@ -551,7 +588,7 @@ function listSuccess(
 function fileSuccess(
 	file: KeptDownloadFile,
 	contents: string,
-): GetDownloadExportFileSuccess {
+): IToolsApiGetDownloadExportFileResult {
 	if (file.contentType !== undefined) {
 		return {
 			success: true,
@@ -567,7 +604,7 @@ async function readKeptFile(
 	loaded: Extract<LoadedDownload, {kind: "ready"}>,
 	index: number,
 	maximumBytes: number | undefined,
-): Promise<GetDownloadExportFileResult> {
+): Promise<IToolsApiGetDownloadExportFileResult> {
 	const file = loaded.files[index];
 	if (file === undefined) {
 		return fail(`Export file index ${index} is out of range.`);

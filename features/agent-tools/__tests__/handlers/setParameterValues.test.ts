@@ -21,6 +21,7 @@ function createDeps(): AgentToolsDeps {
 		getAvailableNodes: () => [],
 		getOutputByName: () => undefined,
 		getExportByName: () => undefined,
+		listExports: () => [],
 	};
 }
 

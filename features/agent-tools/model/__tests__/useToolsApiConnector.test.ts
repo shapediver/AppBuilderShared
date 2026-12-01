@@ -15,19 +15,12 @@ import {IN_SCOPE_GENERIC_TOOL_NAMES} from "../../config/inScopeGenericTools";
 import type {ExecutableSpecificTool} from "../../config/resolveSpecificTools";
 import {resolveToolset} from "../../config/resolveToolset";
 import type {IToolsApiHandlerMap} from "../../config/toolsApiConnector";
-import type {DownloadExportHandlers} from "../downloadExportTools";
 import {useToolsApiConnector} from "../useToolsApiConnector";
 
-const downloadExportHandlers: DownloadExportHandlers = {
-	list_download_export_files: async () => ({
-		success: false,
-		message: "unused",
-	}),
-	get_download_export_file: async () => ({
-		success: false,
-		message: "unused",
-	}),
-};
+const getDownloadExportFile = async () => ({
+	success: false as const,
+	message: "unused",
+});
 
 function trackUnhandledRejections() {
 	const reasons: unknown[] = [];
@@ -75,6 +68,8 @@ function stubHandlers(): IToolsApiHandlerMap {
 		get_camera: unused,
 		get_screenshot: unused,
 		get_output: unused,
+		list_export_definitions: unused,
+		request_export: unused,
 	};
 }
 
@@ -93,7 +88,7 @@ describe("useToolsApiConnector", () => {
 				useToolsApiConnector({
 					resolvedGenericTools: resolveToolset(undefined),
 					toolHandlers: stubHandlers(),
-					downloadExportHandlers,
+					getDownloadExportFile,
 					snapshotComplete: true,
 				}),
 			);
@@ -107,7 +102,7 @@ describe("useToolsApiConnector", () => {
 				window: {} as Window,
 				resolvedGenericTools: resolveToolset(undefined),
 				toolHandlers: stubHandlers(),
-				downloadExportHandlers,
+				getDownloadExportFile,
 				snapshotComplete: false,
 			}),
 		);
@@ -123,7 +118,7 @@ describe("useToolsApiConnector", () => {
 				window: peer,
 				resolvedGenericTools,
 				toolHandlers,
-				downloadExportHandlers,
+				getDownloadExportFile,
 				snapshotComplete: true,
 			}),
 		);
@@ -133,7 +128,8 @@ describe("useToolsApiConnector", () => {
 			getConnectorApi.mock.calls[0][1].map((t: {name: string}) => t.name),
 		).toEqual([...IN_SCOPE_GENERIC_TOOL_NAMES]);
 		expect(getConnectorApi.mock.calls[0][2]).toBe(toolHandlers);
-		expect(getConnectorApi.mock.calls[0][3]).toBe(downloadExportHandlers);
+		expect(getConnectorApi.mock.calls[0][3]).toBe("tools_app");
+		expect(getConnectorApi.mock.calls[0][15]).toBe(getDownloadExportFile);
 	});
 
 	it("reports the handshake once the peer is ready", async () => {
@@ -142,7 +138,7 @@ describe("useToolsApiConnector", () => {
 				window: {} as Window,
 				resolvedGenericTools: resolveToolset(undefined),
 				toolHandlers: stubHandlers(),
-				downloadExportHandlers,
+				getDownloadExportFile,
 				snapshotComplete: true,
 			}),
 		);
@@ -150,7 +146,7 @@ describe("useToolsApiConnector", () => {
 		await waitFor(() => expect(result.current).toBe(true));
 	});
 
-	it("passes parameterized Agent config as getConnectorApi 8th argument", async () => {
+	it("passes parameterized Agent config as getConnectorApi 7th argument", async () => {
 		const agent = {
 			id: "a",
 			name: "A",
@@ -162,16 +158,16 @@ describe("useToolsApiConnector", () => {
 				window: peer,
 				resolvedGenericTools: resolveToolset(undefined),
 				toolHandlers: stubHandlers(),
-				downloadExportHandlers,
+				getDownloadExportFile,
 				snapshotComplete: true,
 				agentConfig: agent,
 			}),
 		);
 		await waitFor(() => expect(getConnectorApi).toHaveBeenCalledTimes(1));
-		expect(getConnectorApi.mock.calls[0][7]).toBe(agent);
+		expect(getConnectorApi.mock.calls[0][6]).toBe(agent);
 	});
 
-	it("passes resolvedSpecificTools as getConnectorApi 10th argument", async () => {
+	it("passes resolvedSpecificTools as getConnectorApi 9th argument", async () => {
 		const resolvedSpecificTools: ExecutableSpecificTool[] = [
 			{
 				name: "set_length",
@@ -188,49 +184,49 @@ describe("useToolsApiConnector", () => {
 				resolvedGenericTools: resolveToolset(undefined),
 				resolvedSpecificTools,
 				toolHandlers: stubHandlers(),
-				downloadExportHandlers,
+				getDownloadExportFile,
 				snapshotComplete: true,
 			}),
 		);
 		await waitFor(() => expect(getConnectorApi).toHaveBeenCalledTimes(1));
-		expect(getConnectorApi.mock.calls[0][9]).toBe(resolvedSpecificTools);
+		expect(getConnectorApi.mock.calls[0][8]).toBe(resolvedSpecificTools);
 	});
 
-	it("passes AgentUi flags as getConnectorApi 11th and 12th arguments", async () => {
+	it("passes AgentUi flags as getConnectorApi 10th and 11th arguments", async () => {
 		const peer = {} as Window;
 		renderHook(() =>
 			useToolsApiConnector({
 				window: peer,
 				resolvedGenericTools: resolveToolset(undefined),
 				toolHandlers: stubHandlers(),
-				downloadExportHandlers,
+				getDownloadExportFile,
 				snapshotComplete: true,
 				showThreadHistory: false,
 				createThreadOnLoad: true,
 			}),
 		);
 		await waitFor(() => expect(getConnectorApi).toHaveBeenCalledTimes(1));
-		expect(getConnectorApi.mock.calls[0][10]).toBe(false);
-		expect(getConnectorApi.mock.calls[0][11]).toBe(true);
+		expect(getConnectorApi.mock.calls[0][9]).toBe(false);
+		expect(getConnectorApi.mock.calls[0][10]).toBe(true);
 	});
 
-	it("passes askUserQuestion as getConnectorApi 15th argument", async () => {
+	it("passes askUserQuestion as getConnectorApi 14th argument", async () => {
 		const peer = {} as Window;
 		renderHook(() =>
 			useToolsApiConnector({
 				window: peer,
 				resolvedGenericTools: resolveToolset(undefined),
 				toolHandlers: stubHandlers(),
-				downloadExportHandlers,
+				getDownloadExportFile,
 				snapshotComplete: true,
 				askUserQuestion: false,
 			}),
 		);
 		await waitFor(() => expect(getConnectorApi).toHaveBeenCalledTimes(1));
-		expect(getConnectorApi.mock.calls[0][14]).toBe(false);
+		expect(getConnectorApi.mock.calls[0][13]).toBe(false);
 	});
 
-	it("passes sessionInfo as getConnectorApi 9th argument", async () => {
+	it("passes sessionInfo as getConnectorApi 8th argument", async () => {
 		const sessionInfo = {
 			jwtToken: "tok",
 			slug: "my-model",
@@ -242,16 +238,16 @@ describe("useToolsApiConnector", () => {
 				window: peer,
 				resolvedGenericTools: resolveToolset(undefined),
 				toolHandlers: stubHandlers(),
-				downloadExportHandlers,
+				getDownloadExportFile,
 				snapshotComplete: true,
 				sessionInfo,
 			}),
 		);
 		await waitFor(() => expect(getConnectorApi).toHaveBeenCalledTimes(1));
-		expect(getConnectorApi.mock.calls[0][8]).toBe(sessionInfo);
+		expect(getConnectorApi.mock.calls[0][7]).toBe(sessionInfo);
 	});
 
-	it("passes modelState as getConnectorApi 13th argument", async () => {
+	it("passes modelState as getConnectorApi 12th argument", async () => {
 		const modelState = {
 			createModelState: async () => ({modelStateId: "ms-1"}),
 			importModelState: async () => ({
@@ -265,16 +261,16 @@ describe("useToolsApiConnector", () => {
 				window: peer,
 				resolvedGenericTools: resolveToolset(undefined),
 				toolHandlers: stubHandlers(),
-				downloadExportHandlers,
+				getDownloadExportFile,
 				snapshotComplete: true,
 				modelState,
 			}),
 		);
 		await waitFor(() => expect(getConnectorApi).toHaveBeenCalledTimes(1));
-		expect(getConnectorApi.mock.calls[0][12]).toBe(modelState);
+		expect(getConnectorApi.mock.calls[0][11]).toBe(modelState);
 	});
 
-	it("passes refreshJwtToken as getConnectorApi 14th argument", async () => {
+	it("passes refreshJwtToken as getConnectorApi 13th argument", async () => {
 		const refreshJwtToken = async () => "next-token";
 		const peer = {} as Window;
 		renderHook(() =>
@@ -282,14 +278,14 @@ describe("useToolsApiConnector", () => {
 				window: peer,
 				resolvedGenericTools: resolveToolset(undefined),
 				toolHandlers: stubHandlers(),
-				downloadExportHandlers,
+				getDownloadExportFile,
 				snapshotComplete: true,
 				refreshJwtToken,
 			}),
 		);
 		await waitFor(() => expect(getConnectorApi).toHaveBeenCalledTimes(1));
 		const refresh = getConnectorApi.mock
-			.calls[0][13] as () => Promise<string>;
+			.calls[0][12] as () => Promise<string>;
 		await expect(refresh()).resolves.toBe("next-token");
 	});
 
@@ -304,7 +300,7 @@ describe("useToolsApiConnector", () => {
 				window: {} as Window,
 				resolvedGenericTools: resolveToolset(undefined),
 				toolHandlers: stubHandlers(),
-				downloadExportHandlers,
+				getDownloadExportFile,
 				snapshotComplete: true,
 			}),
 		);
@@ -322,7 +318,7 @@ describe("useToolsApiConnector", () => {
 				window: {} as Window,
 				resolvedGenericTools: resolveToolset(undefined),
 				toolHandlers: stubHandlers(),
-				downloadExportHandlers,
+				getDownloadExportFile,
 				snapshotComplete: true,
 			}),
 		);
@@ -346,7 +342,7 @@ describe("useToolsApiConnector", () => {
 				window: {} as Window,
 				resolvedGenericTools: resolveToolset(undefined),
 				toolHandlers: stubHandlers(),
-				downloadExportHandlers,
+				getDownloadExportFile,
 				snapshotComplete: true,
 			}),
 		);
@@ -387,7 +383,7 @@ describe("useToolsApiConnector", () => {
 					window,
 					resolvedGenericTools: resolveToolset(undefined),
 					toolHandlers: stubHandlers(),
-					downloadExportHandlers,
+					getDownloadExportFile,
 					snapshotComplete: true,
 				}),
 			{initialProps: {window: peerA}},
@@ -429,7 +425,7 @@ describe("useToolsApiConnector", () => {
 					window: {} as Window,
 					resolvedGenericTools: resolveToolset(undefined),
 					toolHandlers: stubHandlers(),
-					downloadExportHandlers,
+					getDownloadExportFile,
 					snapshotComplete: true,
 				}),
 			{reactStrictMode: true},

@@ -104,6 +104,7 @@ function createDeps(
 		getAvailableNodes: jest.fn(() => SELECTABLE),
 		getOutputByName: () => undefined,
 		getExportByName: () => undefined,
+		listExports: () => [],
 		...overrides,
 	};
 }

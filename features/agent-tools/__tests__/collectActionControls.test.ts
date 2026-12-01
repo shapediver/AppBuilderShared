@@ -516,6 +516,7 @@ describe("handleListActionControls", () => {
 			getAvailableNodes: () => [],
 			getOutputByName: () => undefined,
 			getExportByName: () => undefined,
+			listExports: () => [],
 			...overrides,
 		};
 	}

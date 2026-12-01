@@ -31,16 +31,14 @@ jest.mock("../toolsApiModelState", () => ({
 import {renderHook} from "@testing-library/react";
 import {useAgentToolTransports} from "../useAgentToolTransports";
 
-const downloadExportHandlers = {
-	list_download_export_files: jest.fn(),
-	get_download_export_file: jest.fn(),
-};
+const getDownloadExportFile = jest.fn();
 
 const runtime = {
 	resolvedGenericTools: [],
 	resolvedSpecificTools: [],
 	toolHandlers: {},
-	downloadExportHandlers,
+	getDownloadExportFile,
+	uploadParameterFile: jest.fn(),
 	snapshotComplete: true,
 	agentConfig: {id: "a", name: "A", message: "hi"},
 	askUserQuestion: true,
@@ -85,7 +83,7 @@ describe("useAgentToolTransports", () => {
 			resolvedGenericTools: runtime.resolvedGenericTools,
 			resolvedSpecificTools: runtime.resolvedSpecificTools,
 			toolHandlers: runtime.toolHandlers,
-			downloadExportHandlers: runtime.downloadExportHandlers,
+			getDownloadExportFile: runtime.getDownloadExportFile,
 			snapshotComplete: true,
 			agentConfig: runtime.agentConfig,
 			sessionInfo: undefined,
@@ -93,6 +91,7 @@ describe("useAgentToolTransports", () => {
 			createThreadOnLoad: undefined,
 			askUserQuestion: true,
 			modelState,
+			uploadParameterFile: runtime.uploadParameterFile,
 		});
 		const getNamespace = toolsApiModelStateHandlers.mock
 			.calls[0][0] as () => string | undefined;
@@ -107,7 +106,7 @@ describe("useAgentToolTransports", () => {
 			resolvedGenericTools: runtime.resolvedGenericTools,
 			resolvedSpecificTools: runtime.resolvedSpecificTools,
 			toolHandlers: runtime.toolHandlers,
-			downloadExportHandlers: runtime.downloadExportHandlers,
+			getDownloadExportFile: runtime.getDownloadExportFile,
 			snapshotComplete: true,
 			agentConfig: runtime.agentConfig,
 			sessionInfo: undefined,
@@ -115,6 +114,7 @@ describe("useAgentToolTransports", () => {
 			createThreadOnLoad: undefined,
 			askUserQuestion: true,
 			modelState,
+			uploadParameterFile: runtime.uploadParameterFile,
 		});
 	});
 
@@ -152,7 +152,7 @@ describe("useAgentToolTransports", () => {
 			resolvedGenericTools: runtime.resolvedGenericTools,
 			resolvedSpecificTools: runtime.resolvedSpecificTools,
 			toolHandlers: runtime.toolHandlers,
-			downloadExportHandlers: runtime.downloadExportHandlers,
+			getDownloadExportFile: runtime.getDownloadExportFile,
 			snapshotComplete: true,
 			agentConfig: runtime.agentConfig,
 			sessionInfo,
@@ -160,6 +160,7 @@ describe("useAgentToolTransports", () => {
 			createThreadOnLoad: undefined,
 			askUserQuestion: true,
 			modelState,
+			uploadParameterFile: runtime.uploadParameterFile,
 		});
 	});
 });

@@ -13,6 +13,7 @@ import {
 	MESSAGE_TYPE_CREATE_MODEL_STATE,
 	MESSAGE_TYPE_EXECUTE_TOOL,
 	MESSAGE_TYPE_GET_AGENT_CONFIG,
+	MESSAGE_TYPE_GET_DOWNLOAD_EXPORT_FILE,
 	MESSAGE_TYPE_GET_SESSION_INFO,
 	MESSAGE_TYPE_GET_THEME,
 	MESSAGE_TYPE_IMPORT_MODEL_STATE,
@@ -26,10 +27,12 @@ import {
 	TOOLS_API_TIMEOUT_MS,
 	agentConfigReplyFrom,
 	agentSessionInfoFrom,
+	type GetDownloadExportFileHandler,
 	type IAgentConfigReply,
 	type IAgentSessionInfo,
 	type IExecuteToolData,
 	type IToolsApiCreateModelStateData,
+	type IToolsApiGetDownloadExportFileResult,
 	type IToolsApiImportModelStateData,
 	type IUploadParameterFileResult,
 } from "../config/toolsApi";
@@ -45,11 +48,6 @@ import {
 } from "../lib/executeResolvedTool";
 import {listToolsFromResolved} from "../lib/listToolsFromResolved";
 import {parseExecuteToolData} from "../lib/parseExecuteToolData";
-import {
-	DOWNLOAD_EXPORT_TOOL_DEFINITIONS,
-	isDownloadExportToolName,
-	type DownloadExportHandlers,
-} from "../model/downloadExportTools";
 
 function withDefaultTimeout(
 	options?: ICrossWindowApiOptions,
@@ -66,14 +64,16 @@ function withDefaultTimeout(
  * handshake so an eager client cannot race.
  * `cancel()` removes listeners and aborts handshake.
  *
- * LIST_TOOLS → {@link listToolsFromResolved}, then the download export tools.
- * EXECUTE_TOOL → {@link parseExecuteToolData}. A download export name runs that
- * handler pair. Every other name goes to {@link executeResolvedTool}.
+ * LIST_TOOLS → {@link listToolsFromResolved}.
+ * EXECUTE_TOOL → {@link parseExecuteToolData}, then {@link executeResolvedTool}.
  * GET_AGENT_CONFIG → {@link agentConfigReplyFrom} (`null` if no Agent config).
  * GET_SESSION_INFO → {@link agentSessionInfoFrom} (`{}` if no session fields).
  * REFRESH_JWT_TOKEN → `refreshJwtToken`, then `{ jwtToken }`.
  * GET_THEME → the theme `useCustomTheme` published (`{}` until then).
  * CREATE_MODEL_STATE / IMPORT_MODEL_STATE → `modelState` handlers (not agent tools).
+ * UPLOAD_PARAMETER_FILE → `uploadParameterFile` (not an agent tool).
+ * GET_DOWNLOAD_EXPORT_FILE → `getDownloadExportFile` (not an agent tool).
+ * A missing callback throws. A callback throw becomes `{ success: false, message }`.
  * Malformed EXECUTE_TOOL (missing string `name`) → unknown-tool JSON, not a throw.
  *
  * Construct via {@link ToolsApiConnectorFactoryClass.getConnectorApi}.
@@ -88,7 +88,6 @@ export class ToolsApiConnector implements IToolsApiConnector {
 		resolvedGenericTools: ResolvedGenericTool[],
 		toolHandlers: IToolsApiHandlerMap,
 		crossWindowApi: ICrossWindowApi,
-		downloadExportHandlers: DownloadExportHandlers,
 		options?: ICrossWindowApiOptions,
 		agentConfig?: IAgentConfigReply | null,
 		sessionInfo?: IAgentSessionInfo | null,
@@ -101,21 +100,18 @@ export class ToolsApiConnector implements IToolsApiConnector {
 		uploadParameterFile?: (
 			input: unknown,
 		) => Promise<IUploadParameterFileResult>,
+		getDownloadExportFile?: (
+			input: unknown,
+		) => Promise<IToolsApiGetDownloadExportFileResult>,
 	) {
 		this.#crossWindowApi = crossWindowApi;
 		this.#listenerCancels.push(
-			crossWindowApi.on(MESSAGE_TYPE_LIST_TOOLS, async () => {
-				const listed = listToolsFromResolved(
+			crossWindowApi.on(MESSAGE_TYPE_LIST_TOOLS, async () =>
+				listToolsFromResolved(
 					resolvedGenericTools,
 					resolvedSpecificTools,
-				);
-				return {
-					tools: [
-						...listed.tools,
-						...DOWNLOAD_EXPORT_TOOL_DEFINITIONS,
-					],
-				};
-			}),
+				),
+			),
 		);
 		this.#listenerCancels.push(
 			crossWindowApi.on(
@@ -124,21 +120,6 @@ export class ToolsApiConnector implements IToolsApiConnector {
 					const request = parseExecuteToolData(data);
 					if (!request) {
 						return unknownToolResult("");
-					}
-					if (isDownloadExportToolName(request.name)) {
-						try {
-							return await downloadExportHandlers[request.name](
-								request.input,
-							);
-						} catch (error) {
-							return {
-								success: false,
-								message:
-									error instanceof Error
-										? error.message
-										: String(error),
-							};
-						}
 					}
 					return executeResolvedTool(
 						request.name,
@@ -221,6 +202,29 @@ export class ToolsApiConnector implements IToolsApiConnector {
 				},
 			),
 		);
+		this.#listenerCancels.push(
+			crossWindowApi.on(
+				MESSAGE_TYPE_GET_DOWNLOAD_EXPORT_FILE,
+				async (data: unknown) => {
+					if (!getDownloadExportFile) {
+						throw new Error(
+							"Download export file is not available.",
+						);
+					}
+					try {
+						return await getDownloadExportFile(data);
+					} catch (error) {
+						return {
+							success: false,
+							message:
+								error instanceof Error
+									? error.message
+									: String(error),
+						};
+					}
+				},
+			),
+		);
 		this.peerIsReady = crossWindowApi.handshake(
 			MESSAGE_TYPE_TOOLS_API_HANDSHAKE,
 			options?.timeout,
@@ -274,7 +278,6 @@ export class ToolsApiConnectorFactoryClass implements IToolsApiConnectorFactory 
 		window: Window,
 		resolvedGenericTools: ResolvedGenericTool[],
 		toolHandlers: IToolsApiHandlerMap,
-		downloadExportHandlers: DownloadExportHandlers,
 		name = TOOLS_API_NAME_APP,
 		peerName = TOOLS_API_NAME_AGENT,
 		options?: ICrossWindowApiOptions,
@@ -289,6 +292,7 @@ export class ToolsApiConnectorFactoryClass implements IToolsApiConnectorFactory 
 		uploadParameterFile?: (
 			input: unknown,
 		) => Promise<IUploadParameterFileResult>,
+		getDownloadExportFile?: GetDownloadExportFileHandler,
 	): Promise<IToolsApiConnector> {
 		const optionsWithTimeout = withDefaultTimeout(options);
 		const api = await this.crossWindowFactory.getWindowApi(
@@ -301,7 +305,6 @@ export class ToolsApiConnectorFactoryClass implements IToolsApiConnectorFactory 
 			resolvedGenericTools,
 			toolHandlers,
 			api,
-			downloadExportHandlers,
 			optionsWithTimeout,
 			agentConfig,
 			sessionInfo,
@@ -312,6 +315,7 @@ export class ToolsApiConnectorFactoryClass implements IToolsApiConnectorFactory 
 			refreshJwtToken,
 			askUserQuestion,
 			uploadParameterFile,
+			getDownloadExportFile,
 		);
 	}
 }

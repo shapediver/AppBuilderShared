@@ -1,6 +1,9 @@
 /**
  * @jest-environment jsdom
  */
+import type {ListExportDefinitionsToolSettings} from "@AppBuilderLib/features/appbuilder/config/appbuilderagent";
+import {GenericToolName} from "@AppBuilderLib/features/appbuilder/config/appbuilderagent";
+import type {AgentExportDefinition} from "../../lib/filterExportsForAgent";
 import type {
 	DownloadExportDelivery,
 	DownloadExportDeps,
@@ -9,7 +12,8 @@ import type {
 } from "../../model/downloadExportTools";
 import {
 	handleGetDownloadExportFile,
-	handleListDownloadExportFiles,
+	handleListExportDefinitions,
+	handleRequestExport,
 } from "../../model/downloadExportTools";
 
 const EMPTY_NAME_MESSAGE = `[
@@ -91,6 +95,9 @@ function downloadDeps(options?: {
 	name?: string;
 	type?: string;
 	found?: boolean;
+	hidden?: boolean;
+	displayname?: string;
+	exports?: AgentExportDefinition[];
 }) {
 	const request = jest.fn<Promise<DownloadExportDelivery>, []>();
 	const fetchBody = jest.fn<Promise<ExportBodyStream>, [string]>();
@@ -101,14 +108,47 @@ function downloadDeps(options?: {
 		request,
 		fetch: fetchBody,
 	};
+	const definition: AgentExportDefinition = {
+		id: handle.id,
+		name: handle.name,
+		type: handle.type,
+		hidden: options?.hidden ?? false,
+	};
+	if (options?.displayname !== undefined) {
+		definition.displayname = options.displayname;
+	}
 	const getExportByName = jest.fn(() =>
 		options?.found === false ? undefined : handle,
+	);
+	const listExports = jest.fn(
+		(_namespace: string) => options?.exports ?? [definition],
 	);
 	const deps: DownloadExportDeps = {
 		controllerNamespace: "session-1",
 		getExportByName,
+		listExports,
 	};
-	return {deps, getExportByName, request, fetchBody};
+	return {deps, getExportByName, listExports, request, fetchBody};
+}
+
+const listSettings: ListExportDefinitionsToolSettings = {
+	name: GenericToolName.ListExportDefinitions,
+};
+
+function requestExport(
+	input: unknown,
+	deps: DownloadExportDeps,
+	settings: ListExportDefinitionsToolSettings = listSettings,
+) {
+	return handleRequestExport(input, settings, deps);
+}
+
+function readExportFile(
+	input: unknown,
+	deps: DownloadExportDeps,
+	settings: ListExportDefinitionsToolSettings = listSettings,
+) {
+	return handleGetDownloadExportFile(input, settings, deps);
 }
 
 function bodyStream(chunks: readonly Uint8Array[], thenNull = true) {
@@ -129,7 +169,7 @@ function bodyStream(chunks: readonly Uint8Array[], thenNull = true) {
 	return {read, cancel, stream};
 }
 
-describe("handleListDownloadExportFiles", () => {
+describe("handleRequestExport", () => {
 	it("returns count 0 and the message when no part is kept", async () => {
 		const {deps, request, fetchBody, getExportByName} = downloadDeps();
 		request.mockResolvedValue({
@@ -138,10 +178,7 @@ describe("handleListDownloadExportFiles", () => {
 			parts: [{format: "stl", href: "", size: 4, contentType: undefined}],
 		});
 
-		const listed = await handleListDownloadExportFiles(
-			{name: "Drawings"},
-			deps,
-		);
+		const listed = await requestExport({name: "Drawings"}, deps);
 
 		expect(listed).toEqual({
 			success: true,
@@ -162,10 +199,7 @@ describe("handleListDownloadExportFiles", () => {
 			parts: [{format: "stl", href: "", size: 4, contentType: undefined}],
 		});
 
-		const listed = await handleListDownloadExportFiles(
-			{name: "Drawings"},
-			deps,
-		);
+		const listed = await requestExport({name: "Drawings"}, deps);
 
 		expect(listed).toEqual({
 			success: false,
@@ -183,10 +217,7 @@ describe("handleListDownloadExportFiles", () => {
 			parts: [],
 		});
 
-		const listed = await handleListDownloadExportFiles(
-			{name: "Drawings"},
-			deps,
-		);
+		const listed = await requestExport({name: "Drawings"}, deps);
 
 		expect(listed).toEqual({
 			success: false,
@@ -223,15 +254,15 @@ describe("handleListDownloadExportFiles", () => {
 			],
 		});
 
-		const listed = await handleListDownloadExportFiles(
-			{name: "Drawings"},
-			deps,
-		);
+		const listed = await requestExport({name: "Drawings"}, deps);
 
 		expect(listed).toEqual({
 			success: true,
 			count: 2,
-			files: [{name: "Drawings.stl", size: 0}, {name: "Drawings.3dm"}],
+			files: [
+				{name: "Drawings.stl", size: 0},
+				{name: "Drawings.3dm", contentType: "model/3dm"},
+			],
 		});
 		expect(request).toHaveBeenCalledWith();
 		expect(fetchBody).not.toHaveBeenCalled();
@@ -264,10 +295,7 @@ describe("handleListDownloadExportFiles", () => {
 			],
 		});
 
-		const listed = await handleListDownloadExportFiles(
-			{name: "Drawings"},
-			deps,
-		);
+		const listed = await requestExport({name: "Drawings"}, deps);
 
 		expect(listed).toEqual({
 			success: true,
@@ -299,10 +327,7 @@ describe("handleListDownloadExportFiles", () => {
 			],
 		});
 
-		const listed = await handleListDownloadExportFiles(
-			{name: "exp-9"},
-			deps,
-		);
+		const listed = await requestExport({name: "exp-9"}, deps);
 
 		expect(listed).toEqual({
 			success: true,
@@ -328,10 +353,7 @@ describe("handleListDownloadExportFiles", () => {
 			],
 		});
 
-		const listed = await handleListDownloadExportFiles(
-			{name: "Drawings"},
-			deps,
-		);
+		const listed = await requestExport({name: "Drawings"}, deps);
 
 		expect(listed).toEqual({
 			success: true,
@@ -357,10 +379,7 @@ describe("handleListDownloadExportFiles", () => {
 			],
 		});
 
-		const listed = await handleListDownloadExportFiles(
-			{name: "Drawings"},
-			deps,
-		);
+		const listed = await requestExport({name: "Drawings"}, deps);
 
 		expect(listed).toEqual({
 			success: true,
@@ -378,10 +397,7 @@ describe("handleListDownloadExportFiles", () => {
 			type: "email",
 		});
 
-		const listed = await handleListDownloadExportFiles(
-			{name: "Mail"},
-			deps,
-		);
+		const listed = await requestExport({name: "Mail"}, deps);
 
 		expect(listed).toEqual({
 			success: false,
@@ -398,10 +414,7 @@ describe("handleListDownloadExportFiles", () => {
 			type: "shapeways",
 		});
 
-		const listed = await handleListDownloadExportFiles(
-			{name: "Print"},
-			deps,
-		);
+		const listed = await requestExport({name: "Print"}, deps);
 
 		expect(listed).toEqual({
 			success: false,
@@ -416,10 +429,7 @@ describe("handleListDownloadExportFiles", () => {
 			found: false,
 		});
 
-		const listed = await handleListDownloadExportFiles(
-			{name: "Missing"},
-			deps,
-		);
+		const listed = await requestExport({name: "Missing"}, deps);
 
 		expect(listed).toEqual({
 			success: false,
@@ -438,10 +448,7 @@ describe("handleListDownloadExportFiles", () => {
 			parts: [],
 		});
 
-		const listed = await handleListDownloadExportFiles(
-			{name: "Drawings"},
-			deps,
-		);
+		const listed = await requestExport({name: "Drawings"}, deps);
 
 		expect(listed).toEqual({
 			success: true,
@@ -454,31 +461,25 @@ describe("handleListDownloadExportFiles", () => {
 
 	it("passes an empty namespace through", async () => {
 		const {deps, getExportByName, request, fetchBody} = downloadDeps();
-		request.mockResolvedValue({
-			filename: "Drawings",
-			msg: "pending",
-			parts: [],
-		});
 
-		const listed = await handleListDownloadExportFiles(
+		const listed = await requestExport(
 			{name: "Drawings", namespace: ""},
 			deps,
 		);
 
 		expect(listed).toEqual({
-			success: true,
-			count: 0,
-			files: [],
-			message: "pending",
+			success: false,
+			message: 'Export "Drawings" was not found.',
 		});
 		expect(getExportByName).toHaveBeenCalledWith("", "Drawings");
+		expect(request).not.toHaveBeenCalled();
 		expect(fetchBody).not.toHaveBeenCalled();
 	});
 
 	it("returns the parser message for an empty name and does not look up", async () => {
 		const {deps, request, fetchBody, getExportByName} = downloadDeps();
 
-		const listed = await handleListDownloadExportFiles({name: ""}, deps);
+		const listed = await requestExport({name: ""}, deps);
 
 		expect(listed).toEqual({success: false, message: EMPTY_NAME_MESSAGE});
 		expect(getExportByName).not.toHaveBeenCalled();
@@ -489,7 +490,7 @@ describe("handleListDownloadExportFiles", () => {
 	it("returns the parser message for an unknown field and does not look up", async () => {
 		const {deps, request, getExportByName} = downloadDeps();
 
-		const listed = await handleListDownloadExportFiles(
+		const listed = await requestExport(
 			{name: "Drawings", extra: true},
 			deps,
 		);
@@ -506,10 +507,7 @@ describe("handleListDownloadExportFiles", () => {
 		const {deps, request, fetchBody} = downloadDeps();
 		request.mockRejectedValue(new Error("https://files.example/secret"));
 
-		const listed = await handleListDownloadExportFiles(
-			{name: "Drawings"},
-			deps,
-		);
+		const listed = await requestExport({name: "Drawings"}, deps);
 
 		expect(listed).toEqual({
 			success: false,
@@ -522,10 +520,7 @@ describe("handleListDownloadExportFiles", () => {
 		const {deps, request, fetchBody} = downloadDeps();
 		request.mockRejectedValue(new Error("quota exceeded"));
 
-		const listed = await handleListDownloadExportFiles(
-			{name: "Drawings"},
-			deps,
-		);
+		const listed = await requestExport({name: "Drawings"}, deps);
 
 		expect(listed).toEqual({success: false, message: "quota exceeded"});
 		expect(request).toHaveBeenCalledWith();
@@ -549,10 +544,7 @@ describe("handleGetDownloadExportFile", () => {
 			],
 		});
 
-		const file = await handleGetDownloadExportFile(
-			{name: "Drawings", index: 1},
-			deps,
-		);
+		const file = await readExportFile({name: "Drawings", index: 1}, deps);
 
 		expect(file).toEqual({
 			success: false,
@@ -570,10 +562,7 @@ describe("handleGetDownloadExportFile", () => {
 			parts: [],
 		});
 
-		const file = await handleGetDownloadExportFile(
-			{name: "Drawings", index: 0},
-			deps,
-		);
+		const file = await readExportFile({name: "Drawings", index: 0}, deps);
 
 		expect(file).toEqual({
 			success: false,
@@ -598,7 +587,7 @@ describe("handleGetDownloadExportFile", () => {
 			],
 		});
 
-		const file = await handleGetDownloadExportFile(
+		const file = await readExportFile(
 			{name: "Drawings", index: 0, maximumBytes: 4},
 			deps,
 		);
@@ -628,7 +617,7 @@ describe("handleGetDownloadExportFile", () => {
 		});
 		fetchBody.mockResolvedValue(stream);
 
-		const file = await handleGetDownloadExportFile(
+		const file = await readExportFile(
 			{name: "Drawings", index: 0, maximumBytes: 2},
 			deps,
 		);
@@ -660,10 +649,7 @@ describe("handleGetDownloadExportFile", () => {
 		});
 		fetchBody.mockResolvedValue(stream);
 
-		const file = await handleGetDownloadExportFile(
-			{name: "Drawings", index: 0},
-			deps,
-		);
+		const file = await readExportFile({name: "Drawings", index: 0}, deps);
 
 		expect(file).toEqual({
 			success: true,
@@ -696,7 +682,7 @@ describe("handleGetDownloadExportFile", () => {
 		});
 		fetchBody.mockResolvedValue({ok: true, status: 200, read, cancel});
 
-		const file = await handleGetDownloadExportFile(
+		const file = await readExportFile(
 			{name: "Drawings", index: 0, maximumBytes: 4},
 			deps,
 		);
@@ -727,7 +713,7 @@ describe("handleGetDownloadExportFile", () => {
 		});
 		fetchBody.mockResolvedValue(stream);
 
-		const file = await handleGetDownloadExportFile(
+		const file = await readExportFile(
 			{name: "Drawings", index: 0, maximumBytes: 4},
 			deps,
 		);
@@ -770,10 +756,7 @@ describe("handleGetDownloadExportFile", () => {
 		});
 		fetchBody.mockResolvedValue(stream);
 
-		const file = await handleGetDownloadExportFile(
-			{name: "Drawings", index: 1},
-			deps,
-		);
+		const file = await readExportFile({name: "Drawings", index: 1}, deps);
 
 		expect(file).toEqual({
 			success: true,
@@ -801,10 +784,7 @@ describe("handleGetDownloadExportFile", () => {
 		});
 		fetchBody.mockResolvedValue(stream);
 
-		const file = await handleGetDownloadExportFile(
-			{name: "Drawings", index: 0},
-			deps,
-		);
+		const file = await readExportFile({name: "Drawings", index: 0}, deps);
 
 		expect(file).toEqual({
 			success: true,
@@ -831,10 +811,7 @@ describe("handleGetDownloadExportFile", () => {
 		});
 		fetchBody.mockResolvedValue(stream);
 
-		const file = await handleGetDownloadExportFile(
-			{name: "Drawings", index: 0},
-			deps,
-		);
+		const file = await readExportFile({name: "Drawings", index: 0}, deps);
 
 		expect(file).toEqual({
 			success: true,
@@ -860,10 +837,7 @@ describe("handleGetDownloadExportFile", () => {
 		});
 		fetchBody.mockResolvedValue(stream);
 
-		const file = await handleGetDownloadExportFile(
-			{name: "Drawings", index: 0},
-			deps,
-		);
+		const file = await readExportFile({name: "Drawings", index: 0}, deps);
 
 		expect(file).toEqual({
 			success: true,
@@ -891,10 +865,7 @@ describe("handleGetDownloadExportFile", () => {
 		});
 		fetchBody.mockResolvedValue(stream);
 
-		const file = await handleGetDownloadExportFile(
-			{name: "Drawings", index: 0},
-			deps,
-		);
+		const file = await readExportFile({name: "Drawings", index: 0}, deps);
 
 		expect(file).toEqual({
 			success: true,
@@ -920,10 +891,7 @@ describe("handleGetDownloadExportFile", () => {
 		});
 		fetchBody.mockResolvedValue({ok: false, status: 403});
 
-		const file = await handleGetDownloadExportFile(
-			{name: "Drawings", index: 0},
-			deps,
-		);
+		const file = await readExportFile({name: "Drawings", index: 0}, deps);
 
 		expect(file).toEqual({
 			success: false,
@@ -948,10 +916,7 @@ describe("handleGetDownloadExportFile", () => {
 		});
 		fetchBody.mockRejectedValue(new Error("https://files.example/a"));
 
-		const file = await handleGetDownloadExportFile(
-			{name: "Drawings", index: 0},
-			deps,
-		);
+		const file = await readExportFile({name: "Drawings", index: 0}, deps);
 
 		expect(file).toEqual({
 			success: false,
@@ -962,10 +927,7 @@ describe("handleGetDownloadExportFile", () => {
 	it("returns the parser message for an empty name and does not request", async () => {
 		const {deps, request, fetchBody, getExportByName} = downloadDeps();
 
-		const file = await handleGetDownloadExportFile(
-			{name: "", index: 0},
-			deps,
-		);
+		const file = await readExportFile({name: "", index: 0}, deps);
 
 		expect(file).toEqual({success: false, message: EMPTY_NAME_MESSAGE});
 		expect(getExportByName).not.toHaveBeenCalled();
@@ -976,10 +938,7 @@ describe("handleGetDownloadExportFile", () => {
 	it("returns the parser message for a non-integer index and does not request", async () => {
 		const {deps, request, getExportByName} = downloadDeps();
 
-		const file = await handleGetDownloadExportFile(
-			{name: "Drawings", index: 1.5},
-			deps,
-		);
+		const file = await readExportFile({name: "Drawings", index: 1.5}, deps);
 
 		expect(file).toEqual({
 			success: false,
@@ -992,10 +951,7 @@ describe("handleGetDownloadExportFile", () => {
 	it("returns the parser message for a negative index and does not request", async () => {
 		const {deps, request, getExportByName} = downloadDeps();
 
-		const file = await handleGetDownloadExportFile(
-			{name: "Drawings", index: -1},
-			deps,
-		);
+		const file = await readExportFile({name: "Drawings", index: -1}, deps);
 
 		expect(file).toEqual({
 			success: false,
@@ -1008,7 +964,7 @@ describe("handleGetDownloadExportFile", () => {
 	it("returns the parser message for a non-integer maximumBytes and does not request", async () => {
 		const {deps, request, getExportByName} = downloadDeps();
 
-		const file = await handleGetDownloadExportFile(
+		const file = await readExportFile(
 			{name: "Drawings", index: 0, maximumBytes: 1.5},
 			deps,
 		);
@@ -1024,7 +980,7 @@ describe("handleGetDownloadExportFile", () => {
 	it("returns the parser message for a negative maximumBytes and does not request", async () => {
 		const {deps, request, getExportByName} = downloadDeps();
 
-		const file = await handleGetDownloadExportFile(
+		const file = await readExportFile(
 			{name: "Drawings", index: 0, maximumBytes: -1},
 			deps,
 		);
@@ -1040,7 +996,7 @@ describe("handleGetDownloadExportFile", () => {
 	it("returns the parser message for an unknown field and does not request", async () => {
 		const {deps, request, getExportByName} = downloadDeps();
 
-		const file = await handleGetDownloadExportFile(
+		const file = await readExportFile(
 			{name: "Drawings", index: 0, extra: true},
 			deps,
 		);
@@ -1051,5 +1007,289 @@ describe("handleGetDownloadExportFile", () => {
 		});
 		expect(getExportByName).not.toHaveBeenCalled();
 		expect(request).not.toHaveBeenCalled();
+	});
+});
+
+const LIST_NAME_FIELD_MESSAGE = `[
+  {
+    "code": "unrecognized_keys",
+    "keys": [
+      "name"
+    ],
+    "path": [],
+    "message": "Unrecognized key: \\"name\\""
+  }
+]`;
+
+describe("handleListExportDefinitions", () => {
+	it("lists the exposed download and does not request or fetch", async () => {
+		const {deps, request, fetchBody, getExportByName, listExports} =
+			downloadDeps({displayname: undefined});
+
+		const listed = await handleListExportDefinitions(
+			{},
+			listSettings,
+			deps,
+		);
+
+		expect(listed).toEqual({
+			exports: [
+				{
+					id: "exp-1",
+					name: "Drawings",
+					namespace: "session-1",
+					type: "download",
+				},
+			],
+		});
+		expect(listExports).toHaveBeenCalledTimes(1);
+		expect(listExports).toHaveBeenCalledWith("session-1");
+		expect(getExportByName).not.toHaveBeenCalled();
+		expect(request).not.toHaveBeenCalled();
+		expect(fetchBody).not.toHaveBeenCalled();
+	});
+
+	it("returns an empty export list and a star error for an unknown field", async () => {
+		const {deps, request, fetchBody} = downloadDeps();
+
+		const listed = await handleListExportDefinitions(
+			{name: "Drawings"},
+			listSettings,
+			deps,
+		);
+
+		expect(listed).toEqual({
+			exports: [],
+			errors: [{name: "*", message: LIST_NAME_FIELD_MESSAGE}],
+		});
+		expect(request).not.toHaveBeenCalled();
+		expect(fetchBody).not.toHaveBeenCalled();
+	});
+
+	it("excludes a hidden download by default and does not request it", async () => {
+		const {deps, request, fetchBody} = downloadDeps({hidden: true});
+
+		const listed = await handleListExportDefinitions(
+			{},
+			listSettings,
+			deps,
+		);
+		const requested = await requestExport({name: "Drawings"}, deps);
+
+		expect(listed).toEqual({exports: []});
+		expect(requested).toEqual({
+			success: false,
+			message: 'Export "Drawings" was not found.',
+		});
+		expect(request).not.toHaveBeenCalled();
+		expect(fetchBody).not.toHaveBeenCalled();
+	});
+
+	it("lists a hidden download when hidden is include", async () => {
+		const {deps, request} = downloadDeps({hidden: true});
+
+		const listed = await handleListExportDefinitions(
+			{},
+			{
+				name: GenericToolName.ListExportDefinitions,
+				filter: {hidden: "include"},
+			},
+			deps,
+		);
+
+		expect(listed).toEqual({
+			exports: [
+				{
+					id: "exp-1",
+					name: "Drawings",
+					namespace: "session-1",
+					type: "download",
+				},
+			],
+		});
+		expect(request).not.toHaveBeenCalled();
+	});
+
+	it("lets an explicit export list name a hidden download and ignore the hidden filter", async () => {
+		const {deps, request, fetchBody} = downloadDeps({
+			hidden: true,
+			displayname: "Sheets",
+			exports: [
+				{
+					id: "mail",
+					name: "Mail",
+					type: "email",
+					hidden: false,
+				},
+				{
+					id: "exp-1",
+					name: "Drawings",
+					displayname: "Sheets",
+					type: "download",
+					hidden: true,
+				},
+			],
+		});
+		request.mockResolvedValue({
+			filename: "Drawings",
+			msg: undefined,
+			parts: [
+				{
+					format: "stl",
+					href: "https://files.example/a",
+					size: 1,
+					contentType: undefined,
+				},
+			],
+		});
+		const settings: ListExportDefinitionsToolSettings = {
+			name: GenericToolName.ListExportDefinitions,
+			exports: [
+				{name: "Mail"},
+				{name: "Sheets", description: "shop drawings"},
+				{name: "Sheets"},
+			],
+			filter: {hidden: "exclude"},
+		};
+
+		const listed = await handleListExportDefinitions({}, settings, deps);
+		const requested = await handleRequestExport(
+			{name: "Sheets"},
+			settings,
+			deps,
+		);
+
+		expect(listed).toEqual({
+			exports: [
+				{
+					id: "exp-1",
+					name: "Drawings",
+					namespace: "session-1",
+					type: "download",
+					displayname: "Sheets",
+					description: "shop drawings",
+				},
+				{
+					id: "exp-1",
+					name: "Drawings",
+					namespace: "session-1",
+					type: "download",
+					displayname: "Sheets",
+				},
+			],
+		});
+		expect(requested).toEqual({
+			success: true,
+			count: 1,
+			files: [{name: "Drawings.stl", size: 1}],
+		});
+		expect(request).toHaveBeenCalledTimes(1);
+		expect(fetchBody).not.toHaveBeenCalled();
+	});
+
+	it("matches an explicit ref by id before an earlier name", async () => {
+		const {deps} = downloadDeps({
+			exports: [
+				{
+					id: "decoy",
+					name: "Target",
+					type: "download",
+					hidden: false,
+				},
+				{
+					id: "Target",
+					name: "Real",
+					type: "download",
+					hidden: true,
+				},
+			],
+		});
+
+		const listed = await handleListExportDefinitions(
+			{},
+			{
+				name: GenericToolName.ListExportDefinitions,
+				exports: [{name: "Target"}],
+				filter: {hidden: "exclude"},
+			},
+			deps,
+		);
+
+		expect(listed).toEqual({
+			exports: [
+				{
+					id: "Target",
+					name: "Real",
+					namespace: "session-1",
+					type: "download",
+				},
+			],
+		});
+	});
+
+	it("yields no exports from an explicit empty list", async () => {
+		const {deps, request} = downloadDeps();
+		const settings: ListExportDefinitionsToolSettings = {
+			name: GenericToolName.ListExportDefinitions,
+			exports: [],
+		};
+
+		const listed = await handleListExportDefinitions({}, settings, deps);
+		const requested = await handleRequestExport(
+			{name: "Drawings"},
+			settings,
+			deps,
+		);
+
+		expect(listed).toEqual({exports: []});
+		expect(requested).toEqual({
+			success: false,
+			message: 'Export "Drawings" was not found.',
+		});
+		expect(request).not.toHaveBeenCalled();
+	});
+
+	it("does not list an email export and does not request it", async () => {
+		const {deps, request, fetchBody, getExportByName} = downloadDeps({
+			id: "exp-2",
+			name: "Mail",
+			type: "email",
+			exports: [
+				{
+					id: "exp-2",
+					name: "Mail",
+					type: "email",
+					hidden: false,
+				},
+				{
+					id: "print",
+					name: "Print",
+					type: "shapeways",
+					hidden: false,
+				},
+				{
+					id: "mystery",
+					name: "Mystery",
+					type: "unknown",
+					hidden: false,
+				},
+			],
+		});
+
+		const listed = await handleListExportDefinitions(
+			{},
+			listSettings,
+			deps,
+		);
+		const requested = await requestExport({name: "Mail"}, deps);
+
+		expect(listed).toEqual({exports: []});
+		expect(requested).toEqual({
+			success: false,
+			message: 'Export "Mail" is not a download export.',
+		});
+		expect(getExportByName).toHaveBeenCalledWith("session-1", "Mail");
+		expect(request).not.toHaveBeenCalled();
+		expect(fetchBody).not.toHaveBeenCalled();
 	});
 });

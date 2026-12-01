@@ -35,6 +35,7 @@ import type {IImportModelStateData} from "@AppBuilderLib/features/model-state/co
 import {importModelStateFromStore} from "@AppBuilderLib/features/model-state/lib/importModelStateFromStore";
 import type {RunActionControlResult} from "../config/triggerActionControl";
 import {collectFromToolbarItems} from "../lib/collectActionControls";
+import type {AgentExportDefinition} from "../lib/filterExportsForAgent";
 import type {AgentToolsDeps} from "./agentToolsDeps";
 import type {
 	DownloadExportDelivery,
@@ -241,6 +242,20 @@ function getExportByName(
 	};
 }
 
+function listExports(namespace: string): AgentExportDefinition[] {
+	return Object.values(
+		useShapeDiverStoreParameters.getState().getExports(namespace),
+	).map((store) => {
+		const {id, name, displayname, type, hidden} =
+			store.getState().definition;
+		const definition: AgentExportDefinition = {id, name, type, hidden};
+		if (displayname !== undefined) {
+			definition.displayname = displayname;
+		}
+		return definition;
+	});
+}
+
 /** Wire ShapeDiver stores into `AgentToolsDeps` for tool handlers. */
 export function buildAgentToolsDeps(
 	args: BuildAgentToolsDepsArgs,
@@ -259,6 +274,7 @@ export function buildAgentToolsDeps(
 	return {
 		controllerNamespace: namespace,
 		getExportByName,
+		listExports,
 		getLiveParameters: (targetNamespace) =>
 			Object.values(getParameters(targetNamespace)).map((store) =>
 				store.getState(),

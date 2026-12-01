@@ -101,4 +101,22 @@ export const AGENT_TOOL_META: Record<InScopeGenericToolName, AgentToolMeta> = {
 			"If missing: { found: false }.",
 		annotations: {readOnlyHint: true},
 	},
+	[GenericToolName.ListExportDefinitions]: {
+		description:
+			"List download exports the agent may request. " +
+			"Call with no arguments. Which exports appear is agent settings, not a tool argument. " +
+			"Returns { exports: [{ id, name, namespace, type, displayname?, description? }] }. " +
+			"This tool does not run the export.",
+		annotations: {readOnlyHint: true},
+	},
+	[GenericToolName.RequestExport]: {
+		description:
+			"Run one download export that list_export_definitions exposes. " +
+			"Input: { name, namespace? }. name matches id, name, or displayname. " +
+			"Omit namespace for the controller session. An empty namespace stays empty. " +
+			"Success { success: true, count, files: [{ name, size?, contentType? }], message? }. " +
+			"Failure { success: false, message }. " +
+			"Runs the export. Does not return file contents.",
+		annotations: {readOnlyHint: false},
+	},
 };

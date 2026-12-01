@@ -67,6 +67,7 @@ function createDeps(overrides: Partial<AgentToolsDeps> = {}): AgentToolsDeps {
 		getAvailableNodes: () => [],
 		getOutputByName: () => undefined,
 		getExportByName: () => undefined,
+		listExports: () => [],
 		...overrides,
 	};
 }

@@ -16,6 +16,7 @@ import type {
 } from "@AppBuilderLib/features/appbuilder/config/appbuilder";
 import type {IImportModelStateData} from "@AppBuilderLib/features/model-state/config/importModelState";
 import type {RunActionControlResult} from "../config/triggerActionControl";
+import type {AgentExportDefinition} from "../lib/filterExportsForAgent";
 import type {DownloadExportHandle} from "./downloadExportTools";
 
 export type AgentToolsDeps = {
@@ -24,6 +25,7 @@ export type AgentToolsDeps = {
 		namespace: string,
 		name: string,
 	) => DownloadExportHandle | undefined;
+	listExports: (namespace: string) => AgentExportDefinition[];
 	getLiveParameters: (namespace: string) => IShapeDiverParameter<unknown>[];
 	listSessionNamespaces: () => string[];
 	getAppBuilder: () => IAppBuilder | undefined;

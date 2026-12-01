@@ -58,6 +58,7 @@ function createEvalDeps(): AgentToolsDeps {
 		getAvailableNodes: () => [],
 		getOutputByName: () => undefined,
 		getExportByName: () => undefined,
+		listExports: () => [],
 	};
 }
 

@@ -1633,6 +1633,27 @@ const IAgentParameterRefSchema = z.strictObject({
 		),
 });
 
+// Zod type definition for IAgentExportRef
+const IAgentExportRefSchema = z.strictObject({
+	name: z
+		.string()
+		.describe(
+			"Id or name or displayname of the referenced export (in that order).",
+		),
+	sessionId: z
+		.string()
+		.optional()
+		.describe(
+			"Optional id of the session the referenced export belongs to.",
+		),
+	description: z
+		.string()
+		.optional()
+		.describe(
+			"Optional description of the export, providing further context to the agent.",
+		),
+});
+
 // Zod type definition for IAgentActionControlRef.action (id required)
 const IAgentEmbeddedActionSchema = IAppBuilderControlActionRefSchema.extend({
 	id: z.string(),
@@ -1745,6 +1766,40 @@ const GenericToolSettingsSchema = z.discriminatedUnion("name", [
 	}),
 	z.strictObject({
 		name: z.literal(GenericToolName.GetOutput),
+	}),
+	z.strictObject({
+		name: z.literal(GenericToolName.ListExportDefinitions),
+		exports: z
+			.array(IAgentExportRefSchema)
+			.optional()
+			.describe(
+				"Optional list of exports that should be exposed to the agent. When this list is provided, including an empty list, it is the allow-list and the filter is ignored. An empty list exposes no exports.",
+			),
+		filter: z
+			.strictObject({
+				type: z
+					.literal("download")
+					.optional()
+					.describe(
+						'Only "download" is valid. Omit it to list download exports. Email, shapeways, and unknown types are never listed.',
+					),
+				hidden: FilterValueSchema.optional().describe(
+					'Whether to include exports whose "hidden" property is true. Defaults to "exclude" if not provided.',
+				),
+				sessionIds: z
+					.array(z.string())
+					.optional()
+					.describe(
+						"Which sessions' exports should be exposed to the agent. If not provided, exports of the controller session will be exposed.",
+					),
+			})
+			.optional()
+			.describe(
+				"Optional filter for exports that should be exposed to the agent. Ignored if the exports property is provided.",
+			),
+	}),
+	z.strictObject({
+		name: z.literal(GenericToolName.RequestExport),
 	}),
 ]);
 

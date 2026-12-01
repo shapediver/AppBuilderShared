@@ -10,7 +10,7 @@ import {
 	resolveToolset,
 	type ResolvedGenericTool,
 } from "../config/resolveToolset";
-import type {DownloadExportHandlers} from "./downloadExportTools";
+import type {IToolsApiGetDownloadExportFileResult} from "../config/toolsApi";
 import {AGENT_SNAPSHOT_UNSET, takeAgentSnapshot} from "./takeAgentSnapshot";
 import {
 	useAgentToolHandlers,
@@ -38,8 +38,13 @@ export type UseAgentToolRuntimeResult = {
 	resolvedSpecificTools: ExecutableSpecificTool[];
 	/** Stable handler map (`useMemo` []). Same object for both transports. */
 	toolHandlers: AgentToolHandlerMap;
-	/** Download export tools. ToolsApi only. WebMCP does not register these. */
-	downloadExportHandlers: DownloadExportHandlers;
+	/**
+	 * Direct Tools API file read. Not an agent tool and not registered on WebMCP.
+	 * Uses `list_export_definitions` settings, or `{name}` when that tool is absent.
+	 */
+	getDownloadExportFile: (
+		input: unknown,
+	) => Promise<IToolsApiGetDownloadExportFileResult>;
 	/** `false` while snapshot is still `"unset"` — do not handshake / register yet. */
 	snapshotComplete: boolean;
 	/**
@@ -69,7 +74,7 @@ export type UseAgentToolRuntimeResult = {
  *
  * Callers:
  * - `useWebMcpTools({ resolvedGenericTools, resolvedSpecificTools, toolHandlers, snapshotComplete })`
- * - `useToolsApiConnector({ resolvedGenericTools, resolvedSpecificTools, toolHandlers, downloadExportHandlers, snapshotComplete, agentConfig, window? })`
+ * - `useToolsApiConnector({ resolvedGenericTools, resolvedSpecificTools, toolHandlers, getDownloadExportFile, snapshotComplete, agentConfig, window? })`
  *
  * Do not resolve the toolset again inside those hooks.
  */
@@ -99,7 +104,7 @@ export function useAgentToolRuntime(
 	const {
 		toolHandlers,
 		resolvedSpecificTools,
-		downloadExportHandlers,
+		getDownloadExportFile,
 		uploadParameterFile,
 	} = useAgentToolHandlers({
 		namespace: namespace ?? "",
@@ -112,7 +117,7 @@ export function useAgentToolRuntime(
 		resolvedGenericTools,
 		resolvedSpecificTools,
 		toolHandlers,
-		downloadExportHandlers,
+		getDownloadExportFile,
 		snapshotComplete,
 		agentConfig,
 		askUserQuestion: isAskUserQuestionAllowed(agentConfig),

@@ -83,7 +83,8 @@ export const MESSAGE_TYPE_UPLOAD_PARAMETER_FILE = "UPLOAD_PARAMETER_FILE";
 /**
  * CrossWindow handshake name for ToolsApi (same role as ECommerce's ready handshake).
  * Listeners for LIST_TOOLS / EXECUTE_TOOL / GET_AGENT_CONFIG / GET_SESSION_INFO /
- * REFRESH_JWT_TOKEN / GET_THEME / CREATE_MODEL_STATE / IMPORT_MODEL_STATE must be registered **before** this runs,
+ * REFRESH_JWT_TOKEN / GET_THEME / CREATE_MODEL_STATE / IMPORT_MODEL_STATE /
+ * UPLOAD_PARAMETER_FILE / GET_DOWNLOAD_EXPORT_FILE must be registered **before** this runs,
  * or the agent can send into a window that is not listening yet.
  */
 export const MESSAGE_TYPE_TOOLS_API_HANDSHAKE = "TOOLS_API_HANDSHAKE";
@@ -254,17 +255,53 @@ export interface IUploadParameterFileResult {
 }
 
 /**
+ * CrossWindow message type: agent asks App Builder for one file from a download export.
+ * Not an agent tool — omitted from `listTools`. Payload is
+ * {@link IToolsApiGetDownloadExportFileData}. Reply is
+ * {@link IToolsApiGetDownloadExportFileResult}.
+ */
+export const MESSAGE_TYPE_GET_DOWNLOAD_EXPORT_FILE = "GET_DOWNLOAD_EXPORT_FILE";
+
+export const GET_DOWNLOAD_EXPORT_FILE_TIMEOUT_MS = 180_000;
+
+/** Payload for {@link IToolsApi.getDownloadExportFile}. */
+export interface IToolsApiGetDownloadExportFileData {
+	name: string;
+	index: number;
+	namespace?: string;
+	maximumBytes?: number;
+}
+
+/**
+ * Reply from {@link IToolsApi.getDownloadExportFile}.
+ * `contents` is standard base64 of the raw bytes. `contentType` is omitted when empty.
+ */
+export type IToolsApiGetDownloadExportFileResult =
+	| {
+			success: true;
+			name: string;
+			contents: string;
+			contentType?: string;
+	  }
+	| {success: false; message: string};
+
+export type GetDownloadExportFileHandler = (
+	input: unknown,
+) => Promise<IToolsApiGetDownloadExportFileResult>;
+
+/**
  * Agent-window **client**. Lives in the peer that does **not** run tool handlers.
  *
  * Obtained via {@link IToolsApiFactory.getClientApi} (peer `Window`) or
  * {@link IToolsApiFactory.getParentClientApi} (`window.parent`).
  *
  * Await `peerIsReady` (or let `listTools` / `execute` / `getAgentConfig` /
- * `getSessionInfo` / `getTheme` / `createModelState` / `importModelState` await
- * it) before assuming App Builder is listening.
+ * `getSessionInfo` / `getTheme` / `createModelState` / `importModelState` /
+ * `getDownloadExportFile` await it) before assuming App Builder is listening.
  *
  * `createModelState` and `importModelState` snapshot and restore the App Builder
- * model. They are not agent tools and do not appear in `listTools`.
+ * model. `getDownloadExportFile` returns one download-export file as base64.
+ * They are not agent tools and do not appear in `listTools`.
  */
 export interface IToolsApi {
 	readonly peerIsReady: Promise<ICrossWindowPeerInfo>;
@@ -304,6 +341,14 @@ export interface IToolsApi {
 	uploadParameterFile(
 		data: IUploadParameterFileData,
 	): Promise<IUploadParameterFileResult>;
+	/**
+	 * One file from a download export, as standard base64.
+	 * Not an agent tool and omitted from `listTools`.
+	 * Uses {@link GET_DOWNLOAD_EXPORT_FILE_TIMEOUT_MS}, not the 20s default.
+	 */
+	getDownloadExportFile(
+		data: IToolsApiGetDownloadExportFileData,
+	): Promise<IToolsApiGetDownloadExportFileResult>;
 }
 
 /**

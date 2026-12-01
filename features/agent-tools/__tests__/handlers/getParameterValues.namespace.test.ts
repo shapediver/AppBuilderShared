@@ -68,6 +68,7 @@ function createDeps(
 		getAvailableNodes: () => [],
 		getOutputByName: () => undefined,
 		getExportByName: () => undefined,
+		listExports: () => [],
 		...overrides,
 	};
 }

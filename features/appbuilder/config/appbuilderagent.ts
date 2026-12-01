@@ -22,6 +22,8 @@ export enum GenericToolName {
 	 */
 	GetMetric = "get_metric",
 	GetOutput = "get_output",
+	ListExportDefinitions = "list_export_definitions",
+	RequestExport = "request_export",
 }
 
 /** Agent-specific reference for a parameter */
@@ -34,6 +36,20 @@ export interface IAgentParameterRef {
 
 	/**
 	 * Optional description of the parameter, providing further context to the agent.
+	 */
+	description?: string;
+}
+
+/** Agent-specific reference for an export. Same fields as {@link IAgentParameterRef}. */
+export interface IAgentExportRef {
+	/** Id or name or displayname of the referenced export (in that order). */
+	name: string;
+
+	/** Optional id of the session the referenced export belongs to. */
+	sessionId?: string;
+
+	/**
+	 * Optional description of the export, providing further context to the agent.
 	 */
 	description?: string;
 }
@@ -183,6 +199,50 @@ export type GetOutputToolSettings = {
 	name: GenericToolName.GetOutput;
 };
 
+/**
+ * Exports exposed to the agent.
+ * When `exports` is present, including `[]`, it is the allow-list and `filter` is ignored.
+ * An empty list exposes no exports.
+ * When `exports` is absent, hidden defaults to "exclude", sessionIds defaults to the
+ * controller session, and only download exports are listed.
+ */
+export type ListExportDefinitionsToolSettings = {
+	name: GenericToolName.ListExportDefinitions;
+
+	/**
+	 * Optional list of exports that should be exposed to the agent.
+	 * In case this list is not provided, exports will be filtered
+	 * based on the @see ListExportDefinitionsToolSettings.filter property.
+	 */
+	exports?: IAgentExportRef[];
+
+	/**
+	 * Optional filter for exports that should be exposed to the agent.
+	 * This property is ignored if the @see ListExportDefinitionsToolSettings.exports property is provided.
+	 */
+	filter?: {
+		/**
+		 * Only "download" is valid. Omit it for the same result.
+		 * Email, shapeways, and unknown types are never listed.
+		 */
+		type?: "download";
+		/**
+		 * Whether to include exports whose "hidden" property is true.
+		 * Defaults to "exclude" if not provided.
+		 */
+		hidden?: FilterValue;
+		/**
+		 * Which sessions' exports should be exposed to the agent.
+		 * If not provided, exports of the controller session will be exposed.
+		 */
+		sessionIds?: string[];
+	};
+};
+
+export type RequestExportToolSettings = {
+	name: GenericToolName.RequestExport;
+};
+
 export type GenericToolSettings =
 	| ListParameterDefinitionsToolSettings
 	| GetParameterValuesToolSettings
@@ -194,7 +254,9 @@ export type GenericToolSettings =
 	| GetScreenshotToolSettings
 	| AskUserQuestionToolSettings
 	| GetMetricToolSettings
-	| GetOutputToolSettings;
+	| GetOutputToolSettings
+	| ListExportDefinitionsToolSettings
+	| RequestExportToolSettings;
 
 /**
  * Settings of a tool to be executed remotely, typically by an API call,
