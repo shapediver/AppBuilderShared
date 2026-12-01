@@ -1,11 +1,18 @@
+import {fetchExportText} from "@AppBuilderLib/entities/parameter/lib/filterableDatabase/exportEngine";
+import {useShapeDiverStoreParameters} from "@AppBuilderLib/entities/parameter/model/useShapeDiverStoreParameters";
 import {
 	IUseSessionDto,
 	useSession,
 } from "@AppBuilderLib/entities/session/model/useSession";
 import {useAppBuilderCustomParameters} from "@AppBuilderLib/features/appbuilder/model/useAppBuilderCustomParameters";
 import {useAppBuilderResetValueOverrides} from "@AppBuilderLib/features/appbuilder/model/useAppBuilderResetValueOverrides";
-import {IAppBuilder, IAppBuilderSettingsSession} from "../config/appbuilder";
+import {
+	IAppBuilder,
+	IAppBuilderDataExportRef,
+	IAppBuilderSettingsSession,
+} from "../config/appbuilder";
 import type {IAppBuilderAgent} from "../config/appbuilderagent";
+import {getAppBuilderDataExportRef} from "../config/appbuilderDataExportRef";
 import {applyAgentOverride} from "../config/applyAgentOverride";
 import {parseAppBuilderSkeleton} from "../config/parseAppBuilderJson";
 
@@ -14,6 +21,7 @@ import {Logger} from "@AppBuilderLib/shared/lib/logger";
 import {useShapeDiverStoreProcessManager} from "@AppBuilderLib/shared/model/useShapeDiverStoreProcessManager";
 import {IOutputApi, ITreeNode, OutputApiData} from "@shapediver/viewer.session";
 import {useCallback, useEffect, useMemo, useRef, useState} from "react";
+import {registerAppBuilderDataExport} from "./appBuilderDataExports";
 import {useAppBuilderInstances} from "./useAppBuilderInstances";
 import {useAppBuilderSessions} from "./useAppBuilderSessions";
 
@@ -171,14 +179,93 @@ export function useSessionWithAppBuilder(
 	}, [sessionApi, props]);
 
 	/**
+	 * Increased on every call of {@link cb} and whenever a registration of it is removed.
+	 * A call whose number is no longer the latest drops its result.
+	 */
+	const cbCallCounterRef = useRef(0);
+	/** Promise of the latest call of {@link cb}. Superseded calls wait for it. */
+	const latestCallRef = useRef<
+		{callId: number; promise: Promise<void>} | undefined
+	>(undefined);
+	/** Number of the call that is currently loading an export, if any. */
+	const exportLoadingCallIdRef = useRef<number | undefined>(undefined);
+	/**
+	 * Export text loaded for an output node. Calls with the same node (re-registration
+	 * of the callback) reuse it instead of requesting the export again.
+	 */
+	const exportCacheRef = useRef<
+		{node: ITreeNode; promise: Promise<string>; text?: string} | undefined
+	>(undefined);
+	/** True while the first AppBuilder data is loaded from an export. */
+	const [waitingForInitialExport, setWaitingForInitialExport] =
+		useState(false);
+
+	const removeInitialProcessManager = useCallback(() => {
+		if (initialProcessManagerIdRef.current) {
+			removeProcessManager(initialProcessManagerIdRef.current);
+			initialProcessManagerIdRef.current = undefined;
+		}
+		setWaitingForInitialExport(false);
+	}, [removeProcessManager]);
+
+	/**
+	 * Loads the App Builder JSON from the export referenced by the output.
+	 * Returns the text synchronously if this node's export was already loaded.
+	 */
+	const loadExportText = useCallback(
+		(
+			node: ITreeNode,
+			exportRef: IAppBuilderDataExportRef,
+		): string | Promise<string> => {
+			const cached = exportCacheRef.current;
+			if (cached?.node === node) return cached.text ?? cached.promise;
+
+			Logger.debug(
+				`Loading ${CUSTOM_DATA_OUTPUT_NAME} data from export "${exportRef.export.name}" (${exportRef.size} bytes)`,
+			);
+			// resolve id, name or displayname to the export id, so that its request
+			// events don't run `export*` action slots
+			const exportId = useShapeDiverStoreParameters
+				.getState()
+				.getExport(namespace, exportRef.export.name)
+				?.getState().definition.id;
+			if (exportId) registerAppBuilderDataExport(namespace, exportId);
+			const promise = fetchExportText({
+				name: exportRef.export.name,
+				sessionId: namespace,
+			}).then((text) => {
+				if (!text.trim()) throw new Error("the export is empty");
+				return text;
+			});
+			const entry: {
+				node: ITreeNode;
+				promise: Promise<string>;
+				text?: string;
+			} = {node, promise};
+			exportCacheRef.current = entry;
+			promise.then(
+				(text) => (entry.text = text),
+				() => undefined,
+			);
+
+			return promise;
+		},
+		[namespace],
+	);
+
+	/**
 	 * Callback for updating the AppBuilder data.
 	 * This callback already validates the data and creates a process manager if necessary.
-	 * This has to be done synchronously to ensure that the process manager is created before the scene update is triggered.
+	 * This has to be done before the returned promise resolves, as the viewer waits for it
+	 * before it updates the scene, and the process manager has to exist before that.
+	 *
+	 * If the output holds a reference to an export (SS-10272), the export is requested
+	 * and its JSON is used instead. Otherwise everything runs synchronously.
 	 *
 	 * @param newNode
 	 */
-	const cb = useCallback(
-		(newNode?: ITreeNode) => {
+	const runCallback = useCallback(
+		async (newNode: ITreeNode | undefined, callId: number) => {
 			const api = (
 				newNode?.data.find((d) => d instanceof OutputApiData) as
 					OutputApiData | undefined
@@ -187,7 +274,48 @@ export function useSessionWithAppBuilder(
 
 			const outputData = api?.content?.[0]?.data as
 				IAppBuilder | string | undefined;
-			const parsedData = validationResult(outputData);
+
+			const exportRef =
+				newNode && !(appBuilderOverride && sessionInitialized)
+					? getAppBuilderDataExportRef(outputData)
+					: undefined;
+
+			let parsedData: IAppBuilder | Error | undefined;
+			if (newNode && exportRef) {
+				try {
+					const textOrPromise = loadExportText(newNode, exportRef);
+					let text: string;
+					if (typeof textOrPromise === "string") {
+						text = textOrPromise;
+					} else {
+						exportLoadingCallIdRef.current = callId;
+						if (initialProcessManagerIdRef.current)
+							setWaitingForInitialExport(true);
+						text = await textOrPromise;
+					}
+					parsedData = validationResult(text);
+				} catch (e) {
+					parsedData = new Error(
+						`Loading AppBuilder data from export failed: ${
+							e instanceof Error ? e.message : String(e)
+						}`,
+					);
+				}
+				if (exportLoadingCallIdRef.current === callId)
+					exportLoadingCallIdRef.current = undefined;
+
+				if (callId !== cbCallCounterRef.current) {
+					// superseded: let the viewer wait for the latest call,
+					// so that the new UI and the new scene still appear together
+					const latest = latestCallRef.current;
+					if (latest && latest.callId !== callId)
+						await latest.promise;
+					return;
+				}
+			} else {
+				parsedData = validationResult(outputData);
+			}
+
 			const appBuilderData =
 				parsedData instanceof Error ? undefined : parsedData;
 
@@ -224,15 +352,32 @@ export function useSessionWithAppBuilder(
 			setAppBuilderProcessManagerId(newProcessManagerId);
 
 			setParsedData(parsedData);
+
+			// The session counts as loaded only once the AppBuilder data is there.
+			// A call without node (the callback being unregistered) doesn't count.
+			if (newNode) removeInitialProcessManager();
 		},
 		[
 			addProcess,
+			appBuilderOverride,
 			createProcessManager,
-			namespace,
+			loadExportText,
+			removeInitialProcessManager,
 			removeProcessManager,
 			sessionApi,
+			sessionInitialized,
 			validationResult,
 		],
+	);
+
+	const cb = useCallback(
+		(newNode?: ITreeNode): Promise<void> => {
+			const callId = ++cbCallCounterRef.current;
+			const promise = runCallback(newNode, callId);
+			latestCallRef.current = {callId, promise};
+			return promise;
+		},
+		[runCallback],
 	);
 
 	// if the process manager id is not valid anymore, reset it
@@ -257,14 +402,19 @@ export function useSessionWithAppBuilder(
 			cb,
 		);
 
-		// whether we have an app builder output or not is not relevant here
-		// the initial process creation is done as soon as the session data has been parsed
-		if (initialProcessManagerIdRef.current) {
-			removeProcessManager(initialProcessManagerIdRef.current);
-			initialProcessManagerIdRef.current = undefined;
+		// If the callback was called on registration and is loading an export,
+		// it removes the initial process manager once the AppBuilder data is set.
+		// Otherwise (data already set, no AppBuilder output, or output not loaded yet),
+		// remove it now.
+		if (exportLoadingCallIdRef.current !== cbCallCounterRef.current) {
+			removeInitialProcessManager();
 		}
 
-		return removeOutputUpdateCallback;
+		return () => {
+			// drop results of calls that are still loading an export
+			cbCallCounterRef.current++;
+			removeOutputUpdateCallback();
+		};
 	}, [namespace, appBuilderOutputId, cb]);
 
 	useEffect(() => {
@@ -280,11 +430,15 @@ export function useSessionWithAppBuilder(
 		parsedData !== undefined || appBuilderOutputId === "";
 
 	// register custom parameters
-	const {loaded: customParametersLoaded} = useAppBuilderCustomParameters({
+	const {loaded: customParametersRegistered} = useAppBuilderCustomParameters({
 		sessionApi,
 		appBuilderData,
 		acceptRejectMode: props?.acceptRejectMode,
 	});
+	// while the first AppBuilder data loads from an export, its custom parameters
+	// are not known yet (keeps e.g. the parameter history from starting too early)
+	const customParametersLoaded =
+		customParametersRegistered && !waitingForInitialExport;
 
 	// register the reset values defined by the overrides of parameter references
 	useAppBuilderResetValueOverrides({namespace, appBuilderData});
