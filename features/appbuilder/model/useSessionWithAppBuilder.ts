@@ -360,9 +360,11 @@ export function useSessionWithAppBuilder(
 
 			setParsedData(parsedData);
 
-			// The session counts as loaded only once the AppBuilder data is there.
-			// A call without node (the callback being unregistered) doesn't count.
-			if (newNode) removeInitialProcessManager();
+			// The session counts as loaded once the AppBuilder data is there, or the
+			// output was removed. The call without node while the callback is being
+			// unregistered doesn't count: the next registration follows.
+			if (newNode || !unregisteringRef.current)
+				removeInitialProcessManager();
 		},
 		[
 			addProcess,

@@ -380,6 +380,26 @@ describe("useSessionWithAppBuilder with an export reference", () => {
 		);
 	});
 
+	it("ends the initial loading when the output is removed during the first export load", async () => {
+		const pending = deferred<string>();
+		fetchExportText.mockReturnValueOnce(pending.promise);
+		initialNode = node(ref("abc"));
+		const {result} = renderHook(() => useSessionWithAppBuilder(props));
+		expect(removeProcessManager).not.toHaveBeenCalledWith("pm-1");
+
+		// the viewer reports the output as removed
+		await act(async () => {
+			await emit(undefined);
+		});
+		expect(removeProcessManager).toHaveBeenCalledWith("pm-1");
+		expect(result.current.customParametersLoaded).toBe(true);
+
+		await act(async () => {
+			pending.resolve(JSON.stringify(appData("export")));
+		});
+		expect(result.current.appBuilderData).toBeUndefined();
+	});
+
 	it("never reports custom parameters as loaded before the first export is there", async () => {
 		const pending = deferred<string>();
 		fetchExportText.mockReturnValueOnce(pending.promise);
