@@ -1079,6 +1079,7 @@ describe("uploadParameterFile over ToolsApi", () => {
 		max: number;
 		fetchImpl: typeof fetch;
 		uploadFileStream: ISessionApi["uploadFileStream"];
+		isExposed?: () => boolean;
 	}) {
 		const parameter = fileParameter(args.max);
 		globalThis.fetch = args.fetchImpl;
@@ -1106,6 +1107,7 @@ describe("uploadParameterFile over ToolsApi", () => {
 						({
 							uploadFileStream: args.uploadFileStream,
 						}) as ISessionApi,
+					isExposed: () => args.isExposed?.() ?? true,
 				}),
 		);
 		const client = new ToolsApi(mock);
@@ -1157,6 +1159,37 @@ describe("uploadParameterFile over ToolsApi", () => {
 		expect(tools.map((tool) => tool.name)).not.toContain(
 			"uploadParameterFile",
 		);
+		connector.cancel();
+	});
+
+	it("rejects a file parameter the list tool does not expose", async () => {
+		const fetchImpl = jest.fn(async () => {
+			throw new Error("fetch called");
+		});
+		const uploadFileStream = jest.fn<ISessionApi["uploadFileStream"]>(
+			async () => {
+				throw new Error("upload called");
+			},
+		);
+		const {client, connector, parameter} = await connect({
+			max: 1024,
+			fetchImpl,
+			uploadFileStream,
+			isExposed: () => false,
+		});
+
+		await expect(
+			client.uploadParameterFile({
+				name: "Upload",
+				url: "https://files.example/model.bin",
+				size: 5,
+			}),
+		).rejects.toThrow(
+			'Parameter "Upload" is not exposed by list_parameter_definitions.',
+		);
+		expect(parameter.state.uiValue).toBe("");
+		expect(fetchImpl).not.toHaveBeenCalled();
+		expect(uploadFileStream).not.toHaveBeenCalled();
 		connector.cancel();
 	});
 

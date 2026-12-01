@@ -25,6 +25,7 @@ import type {IToolsApiHandlerMap} from "../config/toolsApiConnector";
 import {uploadParameterFile as runUploadParameterFile} from "../lib/uploadParameterFile";
 import type {AgentToolsDeps} from "./agentToolsDeps";
 import {buildAgentToolsDeps} from "./buildAgentToolsDeps";
+import {collectFilteredParameters} from "./collectFilteredParameters";
 import {handleGetCamera} from "./handlers/getCamera";
 import {handleGetOutput} from "./handlers/getOutput";
 import {handleGetParameterValues} from "./handlers/getParameterValues";
@@ -183,6 +184,19 @@ export function useAgentToolHandlers(args: {
 				getParameters: (namespace) =>
 					depsRef.current.getLiveParameters(namespace),
 				getSession: (namespace) => sessionsRef.current[namespace],
+				isExposed: (namespace, parameter) =>
+					collectFilteredParameters(
+						settingsForTool(
+							resolvedGenericToolsRef.current,
+							GenericToolName.ListParameterDefinitions,
+						),
+						depsRef.current,
+					).some(
+						(item) =>
+							item.namespace === namespace &&
+							item.parameter.definition.id ===
+								parameter.definition.id,
+					),
 			}),
 		[],
 	);

@@ -1,4 +1,5 @@
 import type {IShapeDiverParameter} from "@AppBuilderLib/entities/parameter/config/parameter";
+import {GenericToolName} from "@AppBuilderLib/features/appbuilder/config/appbuilderagent";
 import {ResParameterType} from "@shapediver/sdk.geometry-api-sdk-v2";
 import type {ISessionApi} from "@shapediver/viewer.session";
 import {findParameterByName} from "./findParameterByName";
@@ -10,6 +11,10 @@ export type UploadParameterFileDependencies = {
 	getParameters: (namespace: string) => IShapeDiverParameter<unknown>[];
 	/** Open geometry session, or undefined when that namespace is closed. */
 	getSession: (namespace: string) => ISessionApi | undefined;
+	isExposed: (
+		namespace: string,
+		parameter: IShapeDiverParameter<unknown>,
+	) => boolean;
 };
 
 type UploadParameterFileRequest = {
@@ -146,6 +151,11 @@ export async function uploadParameterFile(
 	}
 	if (parameter.definition.type !== ResParameterType.FILE) {
 		throw new Error(`Parameter "${request.name}" is not a file parameter.`);
+	}
+	if (!dependencies.isExposed(namespace, parameter)) {
+		throw new Error(
+			`Parameter "${request.name}" is not exposed by ${GenericToolName.ListParameterDefinitions}.`,
+		);
 	}
 
 	assertFileSize(request.name, request.size, parameter.definition.max);
