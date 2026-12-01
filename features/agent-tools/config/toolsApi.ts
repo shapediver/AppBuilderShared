@@ -268,22 +268,22 @@ export const GET_DOWNLOAD_EXPORT_FILE_TIMEOUT_MS = 180_000;
 export interface IToolsApiGetDownloadExportFileData {
 	name: string;
 	index: number;
-	namespace?: string;
+	version: string;
+	sessionId?: string;
 	maximumBytes?: number;
 }
 
 /**
- * Reply from {@link IToolsApi.getDownloadExportFile}.
- * `contents` is standard base64 of the raw bytes. `contentType` is omitted when empty.
+ * Success reply from {@link IToolsApi.getDownloadExportFile}.
+ * `contents` is standard padded base64 of the raw bytes.
+ * `contentType` is omitted when the export part has none.
+ * Failure rejects. The rejection is not this object.
  */
-export type IToolsApiGetDownloadExportFileResult =
-	| {
-			success: true;
-			name: string;
-			contents: string;
-			contentType?: string;
-	  }
-	| {success: false; message: string};
+export type IToolsApiGetDownloadExportFileResult = {
+	filename: string;
+	contents: string;
+	contentType?: string;
+};
 
 export type GetDownloadExportFileHandler = (
 	input: unknown,

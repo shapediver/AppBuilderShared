@@ -1638,7 +1638,7 @@ const IAgentExportRefSchema = z.strictObject({
 	name: z
 		.string()
 		.describe(
-			"Id or name or displayname of the referenced export (in that order).",
+			"uid, then displayname, then name of the referenced export (in that order).",
 		),
 	sessionId: z
 		.string()
@@ -1778,10 +1778,10 @@ const GenericToolSettingsSchema = z.discriminatedUnion("name", [
 		filter: z
 			.strictObject({
 				type: z
-					.literal("download")
+					.string()
 					.optional()
 					.describe(
-						'Only "download" is valid. Omit it to list download exports. Email, shapeways, and unknown types are never listed.',
+						'A value other than "download" exposes no exports. Omit it to list download exports only.',
 					),
 				hidden: FilterValueSchema.optional().describe(
 					'Whether to include exports whose "hidden" property is true. Defaults to "exclude" if not provided.',

@@ -6,6 +6,7 @@ import type {IAppBuilder} from "@AppBuilderLib/features/appbuilder/config/appbui
 import {
 	GenericToolName,
 	type GenericToolSettings,
+	type ListExportDefinitionsToolSettings,
 } from "@AppBuilderLib/features/appbuilder/config/appbuilderagent";
 import {useShapeDiverStoreToolbars} from "@AppBuilderLib/features/appbuilder/model/useShapeDiverStoreToolbars";
 import {useCallback, useContext, useMemo, useRef} from "react";
@@ -57,6 +58,30 @@ function settingsForTool<N extends InScopeGenericToolName>(
 		return found.settings;
 	}
 	return defaultSettingsFor(name);
+}
+
+/**
+ * Resolved `list_export_definitions` settings.
+ * Absent from the resolved set is `undefined`, not the `{name}` default.
+ * A present tool whose settings are only `{name}` still returns those settings,
+ * and the handler then applies the default download filter.
+ */
+function listExportDefinitionsSettings(
+	resolvedGenericTools: ResolvedGenericTool[],
+): ListExportDefinitionsToolSettings | undefined {
+	const found = resolvedGenericTools.find(
+		(tool) => tool.name === GenericToolName.ListExportDefinitions,
+	);
+	if (
+		found &&
+		isGenericToolSettingsFor(
+			found.settings,
+			GenericToolName.ListExportDefinitions,
+		)
+	) {
+		return found.settings;
+	}
+	return undefined;
 }
 
 /**
@@ -190,9 +215,8 @@ export function useAgentToolHandlers(args: {
 				handleRequestExport(
 					input,
 					// Sharing ListExportDefinitions settings is intentional.
-					settingsForTool(
+					listExportDefinitionsSettings(
 						resolvedGenericToolsRef.current,
-						GenericToolName.ListExportDefinitions,
 					),
 					depsRef.current,
 				),
@@ -204,10 +228,7 @@ export function useAgentToolHandlers(args: {
 		() => (input: unknown) =>
 			handleGetDownloadExportFile(
 				input,
-				settingsForTool(
-					resolvedGenericToolsRef.current,
-					GenericToolName.ListExportDefinitions,
-				),
+				listExportDefinitionsSettings(resolvedGenericToolsRef.current),
 				depsRef.current,
 			),
 		[],

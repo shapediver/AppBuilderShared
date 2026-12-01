@@ -14,34 +14,39 @@ import {runParsedTool} from "../lib/runParsedTool";
 const fileInputSchema = z.strictObject({
 	name: z.string().min(1),
 	index: z.number().int().nonnegative(),
-	namespace: z.string().optional(),
+	version: z.string().min(1),
+	sessionId: z.string().optional(),
 	maximumBytes: z.number().int().nonnegative().optional(),
 });
 
 export type ListedExportDefinition = {
 	id: string;
 	name: string;
-	namespace: string;
 	type: string;
+	hidden: boolean;
+	namespace: string;
+	uid?: string;
 	displayname?: string;
 	description?: string;
 };
 
 /** Size is present only when known, including 0. contentType is present only when non-empty. */
 export type RequestedExportFile = {
-	name: string;
+	filename: string;
 	size?: number;
 	contentType?: string;
 };
 
-export type RequestExportSuccess =
-	| {
-			success: true;
-			count: number;
-			files: RequestedExportFile[];
-			message: string;
-	  }
-	| {success: true; count: number; files: RequestedExportFile[]};
+export type RequestExportSuccess = {
+	success: true;
+	version: string;
+	uid?: string;
+	name: string;
+	displayname?: string;
+	count: number;
+	files: RequestedExportFile[];
+	message?: string;
+};
 
 export type RequestExportFailure = {
 	success: false;
@@ -59,6 +64,10 @@ export type DownloadExportPart = {
 };
 
 export type DownloadExportDelivery = {
+	readonly version: string;
+	readonly uid: string | undefined;
+	readonly name: string;
+	readonly displayname: string | undefined;
 	readonly filename: string | undefined;
 	readonly msg: string | undefined;
 	readonly parts: readonly DownloadExportPart[];
@@ -110,10 +119,10 @@ type LoadedDownload =
 	| {
 			readonly kind: "ready";
 			readonly files: readonly [KeptDownloadFile, ...KeptDownloadFile[]];
-			readonly message: string | undefined;
+			readonly delivery: DownloadExportDelivery;
 			readonly handle: DownloadExportHandle;
 	  }
-	| {readonly kind: "empty"; readonly message: string}
+	| {readonly kind: "empty"; readonly delivery: DownloadExportDelivery}
 	| {readonly kind: "failure"; readonly message: string};
 
 type ByteCap =
@@ -155,26 +164,29 @@ export async function handleListExportDefinitions(
 
 export async function handleRequestExport(
 	input: unknown,
-	settings: ListExportDefinitionsToolSettings,
+	settings: ListExportDefinitionsToolSettings | undefined,
 	deps: DownloadExportDeps,
 ): Promise<RequestExportResult> {
 	return runParsedTool(
 		requestExportInputSchema,
 		input,
 		async (parsed) => {
+			if (settings === undefined) {
+				return fail("list_export_definitions is not available.");
+			}
 			const loaded = await loadKeptDownloadFiles(
 				deps,
 				settings,
 				parsed.name,
-				parsed.namespace,
+				parsed.sessionId,
 			);
 			switch (loaded.kind) {
 				case "failure":
 					return fail(loaded.message);
 				case "empty":
-					return listSuccess([], loaded.message);
+					return listSuccess(loaded.delivery, []);
 				case "ready":
-					return listSuccess(loaded.files, loaded.message);
+					return listSuccess(loaded.delivery, loaded.files);
 				default: {
 					const _exhaustive: never = loaded;
 					return _exhaustive;
@@ -185,43 +197,62 @@ export async function handleRequestExport(
 	);
 }
 
-/** Same exposure rules as `request_export`, then the file byte read. */
+/**
+ * Same exposure rules as `request_export`, then the file byte read.
+ * Failure throws. The rejection message is non-empty and carries no file bytes.
+ */
 export async function handleGetDownloadExportFile(
 	input: unknown,
-	settings: ListExportDefinitionsToolSettings,
+	settings: ListExportDefinitionsToolSettings | undefined,
 	deps: DownloadExportDeps,
 ): Promise<IToolsApiGetDownloadExportFileResult> {
-	return runParsedTool(
-		fileInputSchema,
-		input,
-		async (parsed) => {
-			const loaded = await loadKeptDownloadFiles(
-				deps,
-				settings,
-				parsed.name,
-				parsed.namespace,
-			);
-			switch (loaded.kind) {
-				case "failure":
-					return fail(loaded.message);
-				case "empty":
-					return fail(
-						`Export file index ${parsed.index} is out of range.`,
-					);
-				case "ready":
-					return readKeptFile(
-						loaded,
-						parsed.index,
-						parsed.maximumBytes,
-					);
-				default: {
-					const _exhaustive: never = loaded;
-					return _exhaustive;
-				}
-			}
-		},
-		(message) => fail(message),
+	const parsed = parseFileInput(input);
+	if (settings === undefined) {
+		throw new Error("list_export_definitions is not available.");
+	}
+	const loaded = await loadKeptDownloadFiles(
+		deps,
+		settings,
+		parsed.name,
+		parsed.sessionId,
 	);
+	switch (loaded.kind) {
+		case "failure":
+			throw new Error(loaded.message);
+		case "empty":
+			assertSameVersion(parsed.version, loaded.delivery.version);
+			throw new Error(
+				`Export file index ${parsed.index} is out of range.`,
+			);
+		case "ready":
+			assertSameVersion(parsed.version, loaded.delivery.version);
+			return readKeptFile(loaded, parsed.index, parsed.maximumBytes);
+		default: {
+			const _exhaustive: never = loaded;
+			return _exhaustive;
+		}
+	}
+}
+
+function parseFileInput(input: unknown): z.infer<typeof fileInputSchema> {
+	const parsed = fileInputSchema.safeParse(input);
+	if (!parsed.success) {
+		throw new Error(inputErrorMessage(parsed.error));
+	}
+	return parsed.data;
+}
+
+function inputErrorMessage(error: unknown): string {
+	const message = formatToolInputError(error).errors[0]?.message;
+	return message !== undefined && message.length > 0
+		? message
+		: "Download export failed.";
+}
+
+function assertSameVersion(caller: string, actual: string): void {
+	if (caller !== actual) {
+		throw new Error("Export version does not match.");
+	}
 }
 
 function fail(message: string): RequestExportFailure {
@@ -229,6 +260,26 @@ function fail(message: string): RequestExportFailure {
 		success: false,
 		message: message.length > 0 ? message : "Download export failed.",
 	};
+}
+
+async function openExportBody(
+	handle: DownloadExportHandle,
+	href: ExportHref,
+): Promise<
+	| {readonly kind: "stream"; readonly stream: ExportBodyStream}
+	| {readonly kind: "error"; readonly message: string}
+> {
+	try {
+		return {kind: "stream", stream: await handle.fetch(href)};
+	} catch (error) {
+		return {
+			kind: "error",
+			message: publicFailureMessage(
+				error,
+				"Export file download failed.",
+			),
+		};
+	}
 }
 
 function publicFailureMessage(error: unknown, fallback: string): string {
@@ -395,9 +446,13 @@ function toListedExport(item: NamespacedExport): ListedExportDefinition {
 	const listed: ListedExportDefinition = {
 		id: item.definition.id,
 		name: item.definition.name,
-		namespace: item.namespace,
 		type: item.definition.type,
+		hidden: item.definition.hidden,
+		namespace: item.namespace,
 	};
+	if (item.definition.uid !== undefined) {
+		listed.uid = item.definition.uid;
+	}
 	if (item.definition.displayname !== undefined) {
 		listed.displayname = item.definition.displayname;
 	}
@@ -442,14 +497,15 @@ async function loadKeptDownloadFiles(
 	}
 	const classified = classifyKept(
 		name,
-		keepFiles(delivery, handle),
+		keepFiles(delivery, {id: handle.id, name: delivery.name}),
 		exportMessage(delivery.msg),
 	);
-	if (classified.kind !== "ready") return classified;
+	if (classified.kind === "failure") return classified;
+	if (classified.kind === "empty") return {kind: "empty", delivery};
 	return {
 		kind: "ready",
 		files: classified.files,
-		message: classified.message,
+		delivery,
 		handle,
 	};
 }
@@ -566,11 +622,11 @@ function bytesToBase64(bytes: Uint8Array): string {
 }
 
 function listSuccess(
+	delivery: DownloadExportDelivery,
 	files: readonly KeptDownloadFile[],
-	message: string | undefined,
 ): RequestExportSuccess {
 	const listed = files.map((file): RequestedExportFile => {
-		const item: RequestedExportFile = {name: file.name};
+		const item: RequestedExportFile = {filename: file.name};
 		if (file.byteLength.kind === "known") {
 			item.size = file.byteLength.bytes;
 		}
@@ -579,10 +635,24 @@ function listSuccess(
 		}
 		return item;
 	});
-	if (message !== undefined) {
-		return {success: true, count: listed.length, files: listed, message};
+	const result: RequestExportSuccess = {
+		success: true,
+		version: delivery.version,
+		name: delivery.name,
+		count: listed.length,
+		files: listed,
+	};
+	if (delivery.uid !== undefined) {
+		result.uid = delivery.uid;
 	}
-	return {success: true, count: listed.length, files: listed};
+	if (delivery.displayname !== undefined) {
+		result.displayname = delivery.displayname;
+	}
+	const message = exportMessage(delivery.msg);
+	if (message !== undefined) {
+		result.message = message;
+	}
+	return result;
 }
 
 function fileSuccess(
@@ -591,13 +661,12 @@ function fileSuccess(
 ): IToolsApiGetDownloadExportFileResult {
 	if (file.contentType !== undefined) {
 		return {
-			success: true,
-			name: file.name,
+			filename: file.name,
 			contents,
 			contentType: file.contentType,
 		};
 	}
-	return {success: true, name: file.name, contents};
+	return {filename: file.name, contents};
 }
 
 async function readKeptFile(
@@ -607,36 +676,33 @@ async function readKeptFile(
 ): Promise<IToolsApiGetDownloadExportFileResult> {
 	const file = loaded.files[index];
 	if (file === undefined) {
-		return fail(`Export file index ${index} is out of range.`);
+		throw new Error(`Export file index ${index} is out of range.`);
 	}
 	const plan = planBodyRead(file.byteLength, byteCap(maximumBytes));
 	if (plan.kind === "refuse") {
-		return fail(
+		throw new Error(
 			`Export file is ${plan.bytes} bytes, above the maximum of ${plan.maximumBytes}.`,
 		);
 	}
-	let stream: ExportBodyStream;
-	try {
-		stream = await loaded.handle.fetch(file.href);
-	} catch (error) {
-		return fail(
-			publicFailureMessage(error, "Export file download failed."),
-		);
+	const opened = await openExportBody(loaded.handle, file.href);
+	if (opened.kind === "error") {
+		throw new Error(opened.message);
 	}
+	const stream = opened.stream;
 	if (!stream.ok) {
-		return fail(`Export file download failed (${stream.status}).`);
+		throw new Error(`Export file download failed (${stream.status}).`);
 	}
 	const read = await readExportBytes(stream, plan);
 	switch (read.kind) {
 		case "bytes":
 			return fileSuccess(file, bytesToBase64(read.bytes));
 		case "error":
-			return fail(read.message);
+			throw new Error(read.message);
 		case "too-big":
 			if (plan.kind !== "stop-after") {
-				return fail("Export file download failed.");
+				throw new Error("Export file download failed.");
 			}
-			return fail(
+			throw new Error(
 				`Export file exceeded the maximum of ${plan.maximumBytes} bytes.`,
 			);
 		default: {

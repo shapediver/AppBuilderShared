@@ -73,7 +73,7 @@ function withDefaultTimeout(
  * CREATE_MODEL_STATE / IMPORT_MODEL_STATE → `modelState` handlers (not agent tools).
  * UPLOAD_PARAMETER_FILE → `uploadParameterFile` (not an agent tool).
  * GET_DOWNLOAD_EXPORT_FILE → `getDownloadExportFile` (not an agent tool).
- * A missing callback throws. A callback throw becomes `{ success: false, message }`.
+ * A missing callback throws. A callback throw rejects the call.
  * Malformed EXECUTE_TOOL (missing string `name`) → unknown-tool JSON, not a throw.
  *
  * Construct via {@link ToolsApiConnectorFactoryClass.getConnectorApi}.
@@ -211,17 +211,7 @@ export class ToolsApiConnector implements IToolsApiConnector {
 							"Download export file is not available.",
 						);
 					}
-					try {
-						return await getDownloadExportFile(data);
-					} catch (error) {
-						return {
-							success: false,
-							message:
-								error instanceof Error
-									? error.message
-									: String(error),
-						};
-					}
+					return getDownloadExportFile(data);
 				},
 			),
 		);

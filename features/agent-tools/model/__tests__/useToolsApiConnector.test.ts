@@ -18,8 +18,8 @@ import type {IToolsApiHandlerMap} from "../../config/toolsApiConnector";
 import {useToolsApiConnector} from "../useToolsApiConnector";
 
 const getDownloadExportFile = async () => ({
-	success: false as const,
-	message: "unused",
+	filename: "unused",
+	contents: "",
 });
 
 function trackUnhandledRejections() {

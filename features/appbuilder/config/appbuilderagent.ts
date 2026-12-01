@@ -42,7 +42,7 @@ export interface IAgentParameterRef {
 
 /** Agent-specific reference for an export. Same fields as {@link IAgentParameterRef}. */
 export interface IAgentExportRef {
-	/** Id or name or displayname of the referenced export (in that order). */
+	/** uid, then displayname, then name of the referenced export (in that order). */
 	name: string;
 
 	/** Optional id of the session the referenced export belongs to. */
@@ -222,10 +222,10 @@ export type ListExportDefinitionsToolSettings = {
 	 */
 	filter?: {
 		/**
-		 * Only "download" is valid. Omit it for the same result.
-		 * Email, shapeways, and unknown types are never listed.
+		 * A value other than "download" exposes no exports.
+		 * Omit it to list download exports only.
 		 */
-		type?: "download";
+		type?: string;
 		/**
 		 * Whether to include exports whose "hidden" property is true.
 		 * Defaults to "exclude" if not provided.

@@ -113,6 +113,48 @@ describe("listToolsFromResolved", () => {
 		]);
 		expect(tools[1]?.inputSchema).toEqual({type: "object"});
 	});
+
+	it("LIST_TOOLS includes both export tools with defaults and neither when genericTools is empty", async () => {
+		const listedNames = async (
+			agent: Parameters<typeof resolveToolset>[0] | "defaults",
+		) => {
+			const mock = createMockCrossWindowApi();
+			const resolved =
+				agent === "defaults"
+					? resolveToolset(undefined)
+					: resolveToolset(agent);
+			const connector = new ToolsApiConnector(
+				resolved,
+				stubHandlers(),
+				mock,
+			);
+			const client = new ToolsApi(mock);
+			await Promise.all([connector.peerIsReady, client.peerIsReady]);
+			const {tools} = await client.listTools();
+			connector.cancel();
+			return tools.map((tool) => tool.name);
+		};
+
+		const defaults = await listedNames("defaults");
+		expect(defaults).toEqual(
+			expect.arrayContaining([
+				"list_export_definitions",
+				"request_export",
+			]),
+		);
+		expect(defaults).not.toContain("getDownloadExportFile");
+
+		const empty = await listedNames({
+			id: "a",
+			name: "A",
+			message: "hi",
+			useGenericToolDefaults: false,
+			genericTools: [],
+		});
+		expect(empty).not.toContain("list_export_definitions");
+		expect(empty).not.toContain("request_export");
+		expect(empty).not.toContain("getDownloadExportFile");
+	});
 });
 
 describe("getDownloadExportFile on an empty resolved set", () => {
@@ -126,10 +168,9 @@ describe("getDownloadExportFile on an empty resolved set", () => {
 		connector.cancel();
 	});
 
-	it("calls the callback and returns its JSON", async () => {
+	it("calls the callback and returns the file object", async () => {
 		const getDownloadExportFile = jest.fn(async () => ({
-			success: true as const,
-			name: "Drawings.stl",
+			filename: "Drawings.stl",
 			contents: "AQID",
 			contentType: "model/stl",
 		}));
@@ -158,21 +199,16 @@ describe("getDownloadExportFile on an empty resolved set", () => {
 		);
 		const client = new ToolsApi(mock);
 		await Promise.all([connector.peerIsReady, client.peerIsReady]);
-		await expect(
-			client.getDownloadExportFile({name: "Drawings", index: 0}),
-		).resolves.toEqual({
-			success: true,
-			name: "Drawings.stl",
+		const fileInput = {name: "Drawings", index: 0, version: "v1"};
+		await expect(client.getDownloadExportFile(fileInput)).resolves.toEqual({
+			filename: "Drawings.stl",
 			contents: "AQID",
 			contentType: "model/stl",
 		});
-		expect(getDownloadExportFile).toHaveBeenCalledWith({
-			name: "Drawings",
-			index: 0,
-		});
+		expect(getDownloadExportFile).toHaveBeenCalledWith(fileInput);
 		expect(sent).toContainEqual({
 			type: MESSAGE_TYPE_GET_DOWNLOAD_EXPORT_FILE,
-			data: {name: "Drawings", index: 0},
+			data: fileInput,
 			timeout: GET_DOWNLOAD_EXPORT_FILE_TIMEOUT_MS,
 		});
 		connector.cancel();
@@ -184,8 +220,50 @@ describe("getDownloadExportFile on an empty resolved set", () => {
 		const client = new ToolsApi(mock);
 		await Promise.all([connector.peerIsReady, client.peerIsReady]);
 		await expect(
-			client.getDownloadExportFile({name: "Drawings", index: 0}),
+			client.getDownloadExportFile({
+				name: "Drawings",
+				index: 0,
+				version: "v1",
+			}),
 		).rejects.toThrow("Download export file is not available.");
+		connector.cancel();
+	});
+
+	it("rejects when the file handler throws", async () => {
+		const getDownloadExportFile = jest.fn(async () => {
+			throw new Error("Export file is 10 bytes, above the maximum of 4.");
+		});
+		const mock = createMockCrossWindowApi();
+		const connector = new ToolsApiConnector(
+			[],
+			stubHandlers(),
+			mock,
+			undefined,
+			undefined,
+			undefined,
+			[],
+			undefined,
+			undefined,
+			undefined,
+			undefined,
+			undefined,
+			undefined,
+			getDownloadExportFile,
+		);
+		const client = new ToolsApi(mock);
+		await Promise.all([connector.peerIsReady, client.peerIsReady]);
+		await expect(
+			client.getDownloadExportFile({
+				name: "Drawings",
+				index: 0,
+				version: "v1",
+			}),
+		).rejects.toThrow("Export file is 10 bytes, above the maximum of 4.");
+		expect(getDownloadExportFile).toHaveBeenCalledWith({
+			name: "Drawings",
+			index: 0,
+			version: "v1",
+		});
 		connector.cancel();
 	});
 

@@ -7,6 +7,7 @@ import type {
 export type AgentExportDefinition = {
 	id: string;
 	name: string;
+	uid?: string;
 	displayname?: string;
 	type: string;
 	hidden: boolean;
@@ -24,15 +25,14 @@ export type NamespacedExport = {
  * Exports exposed to `list_export_definitions` and `request_export`.
  *
  * `settings.exports` present, including `[]`, is the allow-list and `filter` is ignored.
- * An empty allow-list exposes nothing. Each ref is matched by id, then name, then
- * displayname, in `sessionId` or the controller namespace. Matching does not trim
- * or change case. The first id match wins, then the first name, then the first
- * displayname. A ref may appear twice.
- * A non-download match is omitted.
+ * An empty allow-list exposes nothing. Each ref is resolved by {@link findExportByName}
+ * in `sessionId`, or the controller namespace when `sessionId` is omitted. An empty
+ * `sessionId` stays empty. A ref with no match, or whose match is not `download`, is
+ * omitted. The search does not continue to the next identity field. A ref may appear twice.
  *
- * With no allow-list, `hidden` defaults to exclude, `sessionIds` defaults to the
- * controller namespace, and only `type === "download"` is exposed. Email, shapeways,
- * and unknown types are never exposed.
+ * With no allow-list, `hidden` defaults to exclude and `sessionIds` defaults to the
+ * controller namespace. `filter.type` omitted or `"download"` exposes download exports.
+ * Any other `filter.type` exposes nothing.
  */
 export function filterExportsForAgent(args: {
 	exports: NamespacedExport[];
@@ -55,6 +55,13 @@ export function filterExportsForAgent(args: {
 		return resolved;
 	}
 
+	if (
+		settings.filter?.type !== undefined &&
+		settings.filter.type !== "download"
+	) {
+		return [];
+	}
+
 	const allowedNamespaces = settings.filter?.sessionIds ?? [
 		controllerNamespace,
 	];
@@ -69,16 +76,17 @@ export function filterExportsForAgent(args: {
 }
 
 /**
- * Id, then name, then displayname.
- * An earlier item wins only inside one of those fields.
+ * Three passes over `items` in the order given. First `uid`, then `displayname`,
+ * then `name`. A hit ends the search. An earlier item wins only inside one field.
+ * Does not search `id`. Does not trim. Does not change case.
  */
 export function findExportByName<
-	T extends {id: string; name: string; displayname?: string},
+	T extends {uid?: string; name: string; displayname?: string},
 >(items: readonly T[], name: string): T | undefined {
 	return (
-		items.find((item) => item.id === name) ??
-		items.find((item) => item.name === name) ??
-		items.find((item) => item.displayname === name)
+		items.find((item) => item.uid === name) ??
+		items.find((item) => item.displayname === name) ??
+		items.find((item) => item.name === name)
 	);
 }
 

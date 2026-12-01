@@ -103,20 +103,20 @@ export const AGENT_TOOL_META: Record<InScopeGenericToolName, AgentToolMeta> = {
 	},
 	[GenericToolName.ListExportDefinitions]: {
 		description:
-			"List download exports the agent may request. " +
-			"Call with no arguments. Which exports appear is agent settings, not a tool argument. " +
-			"Returns { exports: [{ id, name, namespace, type, displayname?, description? }] }. " +
-			"This tool does not run the export.",
+			"List the download exports the agent settings expose. " +
+			"Call with no arguments. " +
+			"Each entry includes name, and includes uid and displayname when the export has them. " +
+			"This tool does not run an export.",
 		annotations: {readOnlyHint: true},
 	},
 	[GenericToolName.RequestExport]: {
 		description:
-			"Run one download export that list_export_definitions exposes. " +
-			"Input: { name, namespace? }. name matches id, name, or displayname. " +
-			"Omit namespace for the controller session. An empty namespace stays empty. " +
-			"Success { success: true, count, files: [{ name, size?, contentType? }], message? }. " +
-			"Failure { success: false, message }. " +
-			"Runs the export. Does not return file contents.",
+			"Run one exposed download export. " +
+			"Input: { name, sessionId? }. name matches uid, then displayname, then name. " +
+			"Omit sessionId for the controller session. An empty sessionId stays empty. " +
+			"Success: { success: true, version, uid?, name, displayname?, count, files: [{ filename, size?, contentType? }], message? }. " +
+			"Failure: { success: false, message }. " +
+			"Does not return file bytes.",
 		annotations: {readOnlyHint: false},
 	},
 };

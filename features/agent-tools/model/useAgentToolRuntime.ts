@@ -40,7 +40,8 @@ export type UseAgentToolRuntimeResult = {
 	toolHandlers: AgentToolHandlerMap;
 	/**
 	 * Direct Tools API file read. Not an agent tool and not registered on WebMCP.
-	 * Uses `list_export_definitions` settings, or `{name}` when that tool is absent.
+	 * Uses the resolved `list_export_definitions` settings. When that tool is
+	 * absent, the call fails and does not request the export.
 	 */
 	getDownloadExportFile: (
 		input: unknown,

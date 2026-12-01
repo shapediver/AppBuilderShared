@@ -175,6 +175,10 @@ async function requestDownload(
 ): Promise<DownloadExportDelivery> {
 	const response = await store.getState().actions.request();
 	return {
+		version: response.version,
+		uid: response.uid,
+		name: response.name,
+		displayname: response.displayname,
 		filename: response.filename,
 		msg: response.msg,
 		parts: (response.content ?? []).map((part) => ({
@@ -256,9 +260,12 @@ function listExports(namespace: string): AgentExportDefinition[] {
 	return Object.values(
 		useShapeDiverStoreParameters.getState().getExports(namespace),
 	).map((store) => {
-		const {id, name, displayname, type, hidden} =
+		const {id, uid, name, displayname, type, hidden} =
 			store.getState().definition;
 		const definition: AgentExportDefinition = {id, name, type, hidden};
+		if (uid !== undefined) {
+			definition.uid = uid;
+		}
 		if (displayname !== undefined) {
 			definition.displayname = displayname;
 		}
