@@ -409,6 +409,34 @@ describe("useSessionWithAppBuilder with an export reference", () => {
 		expect(fetchExportText).toHaveBeenCalledTimes(1);
 	});
 
+	it("keeps the old data when the callback is registered again while an update loads", async () => {
+		initialNode = node(JSON.stringify(appData("old")));
+		const pending = deferred<string>();
+		fetchExportText.mockReturnValueOnce(pending.promise);
+		const {result, rerender} = renderHook(
+			({agents}) => useSessionWithAppBuilder(props, undefined, agents),
+			{initialProps: {agents: [] as never[]}},
+		);
+		act(() => {
+			emit(node(ref("new")));
+		});
+
+		rerender({agents: [] as never[]});
+		expect(addOutputUpdateCallback).toHaveBeenCalledTimes(2);
+		expect(result.current.appBuilderData).toMatchObject({title: "old"});
+		expect(result.current.hasAppBuilderOutput).toBe(true);
+		expect(fetchExportText).toHaveBeenCalledTimes(1);
+
+		await act(async () => {
+			pending.resolve(JSON.stringify(appData("new")));
+		});
+		await waitFor(() =>
+			expect(result.current.appBuilderData).toMatchObject({
+				title: "new",
+			}),
+		);
+	});
+
 	it("keeps the initial process manager when the callback is registered again during the first load", async () => {
 		const pending = deferred<string>();
 		fetchExportText.mockReturnValueOnce(pending.promise);

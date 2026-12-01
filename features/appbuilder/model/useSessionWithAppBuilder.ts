@@ -88,6 +88,9 @@ export function useSessionWithAppBuilder(
 		undefined,
 	);
 
+	/** The settings override replaces the AppBuilder data from the model. */
+	const overrideActive = !!appBuilderOverride && sessionInitialized;
+
 	/**
 	 * Parse AppBuilder layout from the model output, or use settings override as-is.
 	 * Override is not re-validated here (validated in settings JSON when env is on).
@@ -98,7 +101,7 @@ export function useSessionWithAppBuilder(
 			if (agentOverride !== undefined) {
 				Logger.debug("Overriding AppBuilder agents from settings!");
 			}
-			if (appBuilderOverride && sessionInitialized) {
+			if (appBuilderOverride && overrideActive) {
 				if (data)
 					Logger.debug("Overriding AppBuilder data from settings!");
 
@@ -128,7 +131,7 @@ export function useSessionWithAppBuilder(
 				agentOverride,
 			);
 		},
-		[agentOverride, appBuilderOverride, sessionInitialized],
+		[agentOverride, appBuilderOverride, overrideActive],
 	);
 
 	useEffect(() => {
@@ -276,7 +279,7 @@ export function useSessionWithAppBuilder(
 				IAppBuilder | string | undefined;
 
 			const exportRef =
-				newNode && !(appBuilderOverride && sessionInitialized)
+				newNode && !overrideActive
 					? getAppBuilderDataExportRef(outputData)
 					: undefined;
 
@@ -359,19 +362,31 @@ export function useSessionWithAppBuilder(
 		},
 		[
 			addProcess,
-			appBuilderOverride,
 			createProcessManager,
 			loadExportText,
+			overrideActive,
 			removeInitialProcessManager,
 			removeProcessManager,
 			sessionApi,
-			sessionInitialized,
 			validationResult,
 		],
 	);
 
+	/** True while a registration of {@link cb} is being removed. */
+	const unregisteringRef = useRef(false);
+
 	const cb = useCallback(
 		(newNode?: ITreeNode): Promise<void> => {
+			// The session store calls the callback without node when it is unregistered.
+			// While an export is loading, keep the old data: the next registration
+			// continues with the same export.
+			if (
+				!newNode &&
+				unregisteringRef.current &&
+				exportLoadingCallIdRef.current === cbCallCounterRef.current
+			)
+				return Promise.resolve();
+
 			const callId = ++cbCallCounterRef.current;
 			const promise = runCallback(newNode, callId);
 			latestCallRef.current = {callId, promise};
@@ -411,9 +426,11 @@ export function useSessionWithAppBuilder(
 		}
 
 		return () => {
+			unregisteringRef.current = true;
+			removeOutputUpdateCallback();
+			unregisteringRef.current = false;
 			// drop results of calls that are still loading an export
 			cbCallCounterRef.current++;
-			removeOutputUpdateCallback();
 		};
 	}, [namespace, appBuilderOutputId, cb]);
 

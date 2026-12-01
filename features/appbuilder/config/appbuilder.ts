@@ -502,7 +502,7 @@ export interface IAppBuilderExportRef {
 export interface IAppBuilderDataExportRef {
 	/** Always "exportRef". */
 	type: "exportRef";
-	/** Export to request. `name` is resolved like {@link IAppBuilderExportRef.name} (id, then name, then displayname). */
+	/** Export to request. `name` is matched like {@link IAppBuilderExportRef.name}, against the id, name or displayname of the session's exports. */
 	export: Pick<IAppBuilderExportRef, "name">;
 	/** Size of the JSON in bytes. For diagnostics only. */
 	size: number;
