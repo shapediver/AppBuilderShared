@@ -182,7 +182,7 @@ export function useSessionWithAppBuilder(
 	}, [sessionApi, props]);
 
 	/**
-	 * Increased on every call of {@link cb} and whenever a registration of it is removed.
+	 * Increased on every call of {@link cb} that runs, and whenever a registration of it is removed.
 	 * A call whose number is no longer the latest drops its result.
 	 */
 	const cbCallCounterRef = useRef(0);
