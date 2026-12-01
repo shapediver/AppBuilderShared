@@ -9,9 +9,11 @@ jest.mock("@shapediver/viewer.session", () => ({
 	},
 }));
 
+/** Content the session reports for the AppBuilder output before any callback. */
+let outputContentData: unknown;
 const sessionApi = {
 	id: "s1",
-	getOutputByName: () => [{id: "out1"}],
+	getOutputByName: () => [{id: "out1", content: [{data: outputContentData}]}],
 };
 jest.mock("@AppBuilderLib/entities/session/model/useSession", () => ({
 	useSession: () => ({sessionApi, error: undefined}),
@@ -136,6 +138,7 @@ beforeEach(() => {
 	jest.clearAllMocks();
 	registeredCb = undefined;
 	initialNode = undefined;
+	outputContentData = undefined;
 	pmCounter = 0;
 });
 
@@ -375,6 +378,25 @@ describe("useSessionWithAppBuilder with an export reference", () => {
 				"Loading AppBuilder data from export failed: the export is empty",
 			),
 		);
+	});
+
+	it("never reports custom parameters as loaded before the first export is there", async () => {
+		const pending = deferred<string>();
+		fetchExportText.mockReturnValueOnce(pending.promise);
+		outputContentData = ref("abc");
+		initialNode = node(ref("abc"));
+		const seen: boolean[] = [];
+		renderHook(() => {
+			const r = useSessionWithAppBuilder(props);
+			seen.push(r.customParametersLoaded);
+			return r;
+		});
+		expect(seen).not.toContain(true);
+
+		await act(async () => {
+			pending.resolve(JSON.stringify(appData("export")));
+		});
+		await waitFor(() => expect(seen[seen.length - 1]).toBe(true));
 	});
 
 	it("reports the output as present but custom parameters as not loaded while the first export loads", async () => {

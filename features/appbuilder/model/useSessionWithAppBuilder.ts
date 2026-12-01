@@ -456,10 +456,21 @@ export function useSessionWithAppBuilder(
 		appBuilderData,
 		acceptRejectMode: props?.acceptRejectMode,
 	});
-	// while the first AppBuilder data loads from an export, its custom parameters
-	// are not known yet (keeps e.g. the parameter history from starting too early)
+	// While the first AppBuilder data loads from an export, its custom parameters
+	// are not known yet (keeps e.g. the parameter history from starting too early).
+	// The output is checked here too, as the callback only runs after the first renders.
+	const initialExportPending =
+		parsedData === undefined &&
+		!overrideActive &&
+		!!sessionApi &&
+		!!getAppBuilderDataExportRef(
+			sessionApi.getOutputByName(CUSTOM_DATA_OUTPUT_NAME)[0]?.content?.[0]
+				?.data,
+		);
 	const customParametersLoaded =
-		customParametersRegistered && !waitingForInitialExport;
+		customParametersRegistered &&
+		!waitingForInitialExport &&
+		!initialExportPending;
 
 	// register the reset values defined by the overrides of parameter references
 	useAppBuilderResetValueOverrides({namespace, appBuilderData});
