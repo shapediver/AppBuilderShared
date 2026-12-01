@@ -293,7 +293,13 @@ export interface IToolsApi {
 	): Promise<IToolsApiImportModelStateResult>;
 	/**
 	 * Download an https file and upload it to a file parameter.
-	 * Not an agent tool. Uses {@link UPLOAD_PARAMETER_FILE_TIMEOUT_MS}.
+	 * Not an agent tool — omitted from `listTools`.
+	 * Uses {@link UPLOAD_PARAMETER_FILE_TIMEOUT_MS}.
+	 *
+	 * The agent passes a presigned URL. That URL must not enter the agent's
+	 * LLM context. A generic tool would expose this input schema through
+	 * `listTools`, and the agent would have to rewrite the schema so the
+	 * model never sees the URL.
 	 */
 	uploadParameterFile(
 		data: IUploadParameterFileData,
