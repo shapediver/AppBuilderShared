@@ -169,7 +169,7 @@ export async function uploadParameterFile(
 		throw new Error("File download has no body.");
 	}
 
-	const format = response.headers.get("Content-Type")?.trim() ?? "";
+	const format = mediaType(response.headers.get("Content-Type"));
 	if (format === "") {
 		await response.body.cancel().catch(() => undefined);
 		throw new Error("File download has no Content-Type.");
@@ -199,4 +199,15 @@ export async function uploadParameterFile(
 		await response.body.cancel().catch(() => undefined);
 		throw error;
 	}
+}
+
+/**
+ * Media type from a Content-Type header.
+ *
+ * The geometry upload matches format against the parameter's MIME list.
+ * That list has no parameters, so `text/plain; charset=utf-8` would be
+ * rejected even though `text/plain` is allowed.
+ */
+function mediaType(header: string | null): string {
+	return header?.split(";")[0]?.trim() ?? "";
 }

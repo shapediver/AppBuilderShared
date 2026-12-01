@@ -1162,6 +1162,76 @@ describe("uploadParameterFile over ToolsApi", () => {
 		connector.cancel();
 	});
 
+	it("sends the media type when Content-Type has parameters", async () => {
+		const uploadFileStream = jest.fn<ISessionApi["uploadFileStream"]>(
+			async () => UPLOADED_FILE_ID,
+		);
+		const {client, connector} = await connect({
+			max: 1024,
+			fetchImpl: jest.fn(async () =>
+				downloadResponse(
+					200,
+					"model/gltf-binary; charset=utf-8",
+					new ReadableStream<Uint8Array>({
+						start(controller) {
+							controller.close();
+						},
+					}),
+				),
+			),
+			uploadFileStream,
+		});
+
+		await expect(
+			client.uploadParameterFile({
+				name: "Upload",
+				url: "https://files.example/model.bin",
+				size: 0,
+			}),
+		).resolves.toEqual({fileId: UPLOADED_FILE_ID});
+		expect(uploadFileStream).toHaveBeenCalledWith(
+			"file-1",
+			expect.objectContaining({format: "model/gltf-binary"}),
+		);
+		connector.cancel();
+	});
+
+	it("rejects a Content-Type that has no media type", async () => {
+		const body = new ReadableStream<Uint8Array>({
+			start(controller) {
+				controller.enqueue(new Uint8Array([9]));
+				controller.close();
+			},
+		});
+		const uploadFileStream = jest.fn<ISessionApi["uploadFileStream"]>(
+			async () => {
+				throw new Error("upload called");
+			},
+		);
+		const {client, connector, parameter} = await connect({
+			max: 1024,
+			fetchImpl: jest.fn(async () =>
+				downloadResponse(200, "; charset=utf-8", body),
+			),
+			uploadFileStream,
+		});
+
+		await expect(
+			client.uploadParameterFile({
+				name: "Upload",
+				url: "https://files.example/model.bin",
+				size: 1,
+			}),
+		).rejects.toThrow("File download has no Content-Type.");
+		expect(parameter.state.uiValue).toBe("");
+		expect(uploadFileStream).not.toHaveBeenCalled();
+		await expect(body.getReader().read()).resolves.toEqual({
+			value: undefined,
+			done: true,
+		});
+		connector.cancel();
+	});
+
 	it("rejects a file parameter the list tool does not expose", async () => {
 		const fetchImpl = jest.fn(async () => {
 			throw new Error("fetch called");
