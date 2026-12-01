@@ -26,7 +26,8 @@ export type NamespacedExport = {
  * `settings.exports` present, including `[]`, is the allow-list and `filter` is ignored.
  * An empty allow-list exposes nothing. Each ref is matched by id, then name, then
  * displayname, in `sessionId` or the controller namespace. Matching does not trim
- * or change case. The first definition in the given order wins, and a ref may appear twice.
+ * or change case. The first id match wins, then the first name, then the first
+ * displayname. A ref may appear twice.
  * A non-download match is omitted.
  *
  * With no allow-list, `hidden` defaults to exclude, `sessionIds` defaults to the
@@ -67,7 +68,20 @@ export function filterExportsForAgent(args: {
 	});
 }
 
-/** Id, then name, then displayname. First hit in `exports` order. */
+/**
+ * Id, then name, then displayname.
+ * An earlier item wins only inside one of those fields.
+ */
+export function findExportByName<
+	T extends {id: string; name: string; displayname?: string},
+>(items: readonly T[], name: string): T | undefined {
+	return (
+		items.find((item) => item.id === name) ??
+		items.find((item) => item.name === name) ??
+		items.find((item) => item.displayname === name)
+	);
+}
+
 function findExportForRef(
 	exports: NamespacedExport[],
 	ref: IAgentExportRef,
@@ -75,11 +89,10 @@ function findExportForRef(
 ): NamespacedExport | undefined {
 	const namespace = ref.sessionId ?? controllerNamespace;
 	const inNamespace = exports.filter((item) => item.namespace === namespace);
-	const byId = inNamespace.find((item) => item.definition.id === ref.name);
-	if (byId) return byId;
-	const byName = inNamespace.find(
-		(item) => item.definition.name === ref.name,
+	const definition = findExportByName(
+		inNamespace.map((item) => item.definition),
+		ref.name,
 	);
-	if (byName) return byName;
-	return inNamespace.find((item) => item.definition.displayname === ref.name);
+	if (!definition) return undefined;
+	return inNamespace.find((item) => item.definition === definition);
 }

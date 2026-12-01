@@ -35,7 +35,10 @@ import type {IImportModelStateData} from "@AppBuilderLib/features/model-state/co
 import {importModelStateFromStore} from "@AppBuilderLib/features/model-state/lib/importModelStateFromStore";
 import type {RunActionControlResult} from "../config/triggerActionControl";
 import {collectFromToolbarItems} from "../lib/collectActionControls";
-import type {AgentExportDefinition} from "../lib/filterExportsForAgent";
+import {
+	findExportByName,
+	type AgentExportDefinition,
+} from "../lib/filterExportsForAgent";
 import type {AgentToolsDeps} from "./agentToolsDeps";
 import type {
 	DownloadExportDelivery,
@@ -228,9 +231,16 @@ function getExportByName(
 	namespace: string,
 	name: string,
 ): DownloadExportHandle | undefined {
-	const store = useShapeDiverStoreParameters
-		.getState()
-		.getExport(namespace, name);
+	const stores = Object.values(
+		useShapeDiverStoreParameters.getState().getExports(namespace),
+	);
+	const definition = findExportByName(
+		stores.map((store) => store.getState().definition),
+		name,
+	);
+	const store = stores.find(
+		(candidate) => candidate.getState().definition === definition,
+	);
 	if (!store) return undefined;
 	const {id, name: exportName, type} = store.getState().definition;
 	return {
