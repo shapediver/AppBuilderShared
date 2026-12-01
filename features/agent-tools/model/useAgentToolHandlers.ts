@@ -26,6 +26,13 @@ import {uploadParameterFile as runUploadParameterFile} from "../lib/uploadParame
 import type {AgentToolsDeps} from "./agentToolsDeps";
 import {buildAgentToolsDeps} from "./buildAgentToolsDeps";
 import {collectFilteredParameters} from "./collectFilteredParameters";
+import {
+	GET_DOWNLOAD_EXPORT_FILE,
+	LIST_DOWNLOAD_EXPORT_FILES,
+	handleGetDownloadExportFile,
+	handleListDownloadExportFiles,
+	type DownloadExportHandlers,
+} from "./downloadExportTools";
 import {handleGetCamera} from "./handlers/getCamera";
 import {handleGetOutput} from "./handlers/getOutput";
 import {handleGetParameterValues} from "./handlers/getParameterValues";
@@ -67,6 +74,7 @@ export function useAgentToolHandlers(args: {
 }): {
 	toolHandlers: AgentToolHandlerMap;
 	resolvedSpecificTools: ExecutableSpecificTool[];
+	downloadExportHandlers: DownloadExportHandlers;
 	uploadParameterFile: (
 		input: unknown,
 	) => Promise<IUploadParameterFileResult>;
@@ -170,6 +178,16 @@ export function useAgentToolHandlers(args: {
 		[],
 	);
 
+	const downloadExportHandlers = useMemo<DownloadExportHandlers>(
+		() => ({
+			[LIST_DOWNLOAD_EXPORT_FILES]: (input) =>
+				handleListDownloadExportFiles(input, depsRef.current),
+			[GET_DOWNLOAD_EXPORT_FILE]: (input) =>
+				handleGetDownloadExportFile(input, depsRef.current),
+		}),
+		[],
+	);
+
 	const executableSpecificTools = resolvedSpecificTools.map((tool) => ({
 		...tool,
 		execute: (input: unknown) =>
@@ -204,6 +222,7 @@ export function useAgentToolHandlers(args: {
 	return {
 		toolHandlers,
 		resolvedSpecificTools: executableSpecificTools,
+		downloadExportHandlers,
 		uploadParameterFile,
 	};
 }

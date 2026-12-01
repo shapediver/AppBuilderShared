@@ -45,6 +45,11 @@ import {
 } from "../lib/executeResolvedTool";
 import {listToolsFromResolved} from "../lib/listToolsFromResolved";
 import {parseExecuteToolData} from "../lib/parseExecuteToolData";
+import {
+	DOWNLOAD_EXPORT_TOOL_DEFINITIONS,
+	isDownloadExportToolName,
+	type DownloadExportHandlers,
+} from "../model/downloadExportTools";
 
 function withDefaultTimeout(
 	options?: ICrossWindowApiOptions,
@@ -61,8 +66,9 @@ function withDefaultTimeout(
  * handshake so an eager client cannot race.
  * `cancel()` removes listeners and aborts handshake.
  *
- * LIST_TOOLS → {@link listToolsFromResolved}.
- * EXECUTE_TOOL → {@link parseExecuteToolData} then {@link executeResolvedTool}.
+ * LIST_TOOLS → {@link listToolsFromResolved}, then the download export tools.
+ * EXECUTE_TOOL → {@link parseExecuteToolData}. A download export name runs that
+ * handler pair. Every other name goes to {@link executeResolvedTool}.
  * GET_AGENT_CONFIG → {@link agentConfigReplyFrom} (`null` if no Agent config).
  * GET_SESSION_INFO → {@link agentSessionInfoFrom} (`{}` if no session fields).
  * REFRESH_JWT_TOKEN → `refreshJwtToken`, then `{ jwtToken }`.
@@ -82,6 +88,7 @@ export class ToolsApiConnector implements IToolsApiConnector {
 		resolvedGenericTools: ResolvedGenericTool[],
 		toolHandlers: IToolsApiHandlerMap,
 		crossWindowApi: ICrossWindowApi,
+		downloadExportHandlers: DownloadExportHandlers,
 		options?: ICrossWindowApiOptions,
 		agentConfig?: IAgentConfigReply | null,
 		sessionInfo?: IAgentSessionInfo | null,
@@ -97,12 +104,18 @@ export class ToolsApiConnector implements IToolsApiConnector {
 	) {
 		this.#crossWindowApi = crossWindowApi;
 		this.#listenerCancels.push(
-			crossWindowApi.on(MESSAGE_TYPE_LIST_TOOLS, async () =>
-				listToolsFromResolved(
+			crossWindowApi.on(MESSAGE_TYPE_LIST_TOOLS, async () => {
+				const listed = listToolsFromResolved(
 					resolvedGenericTools,
 					resolvedSpecificTools,
-				),
-			),
+				);
+				return {
+					tools: [
+						...listed.tools,
+						...DOWNLOAD_EXPORT_TOOL_DEFINITIONS,
+					],
+				};
+			}),
 		);
 		this.#listenerCancels.push(
 			crossWindowApi.on(
@@ -111,6 +124,21 @@ export class ToolsApiConnector implements IToolsApiConnector {
 					const request = parseExecuteToolData(data);
 					if (!request) {
 						return unknownToolResult("");
+					}
+					if (isDownloadExportToolName(request.name)) {
+						try {
+							return await downloadExportHandlers[request.name](
+								request.input,
+							);
+						} catch (error) {
+							return {
+								success: false,
+								message:
+									error instanceof Error
+										? error.message
+										: String(error),
+							};
+						}
 					}
 					return executeResolvedTool(
 						request.name,
@@ -246,6 +274,7 @@ export class ToolsApiConnectorFactoryClass implements IToolsApiConnectorFactory 
 		window: Window,
 		resolvedGenericTools: ResolvedGenericTool[],
 		toolHandlers: IToolsApiHandlerMap,
+		downloadExportHandlers: DownloadExportHandlers,
 		name = TOOLS_API_NAME_APP,
 		peerName = TOOLS_API_NAME_AGENT,
 		options?: ICrossWindowApiOptions,
@@ -272,6 +301,7 @@ export class ToolsApiConnectorFactoryClass implements IToolsApiConnectorFactory 
 			resolvedGenericTools,
 			toolHandlers,
 			api,
+			downloadExportHandlers,
 			optionsWithTimeout,
 			agentConfig,
 			sessionInfo,

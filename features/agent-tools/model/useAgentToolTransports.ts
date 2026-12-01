@@ -86,6 +86,7 @@ export function useAgentToolTransports(
 		resolvedGenericTools: runtime.resolvedGenericTools,
 		resolvedSpecificTools: runtime.resolvedSpecificTools,
 		toolHandlers: runtime.toolHandlers,
+		downloadExportHandlers: runtime.downloadExportHandlers,
 		snapshotComplete: runtime.snapshotComplete,
 		agentConfig: runtime.agentConfig,
 		sessionInfo,

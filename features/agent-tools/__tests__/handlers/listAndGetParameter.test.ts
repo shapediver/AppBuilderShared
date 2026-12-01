@@ -60,6 +60,7 @@ function createDeps(
 		getScreenshot: async () => undefined,
 		getAvailableNodes: () => [],
 		getOutputByName: () => undefined,
+		getExportByName: () => undefined,
 		...overrides,
 	};
 }

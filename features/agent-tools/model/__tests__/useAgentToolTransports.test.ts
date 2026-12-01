@@ -31,10 +31,16 @@ jest.mock("../toolsApiModelState", () => ({
 import {renderHook} from "@testing-library/react";
 import {useAgentToolTransports} from "../useAgentToolTransports";
 
+const downloadExportHandlers = {
+	list_download_export_files: jest.fn(),
+	get_download_export_file: jest.fn(),
+};
+
 const runtime = {
 	resolvedGenericTools: [],
 	resolvedSpecificTools: [],
 	toolHandlers: {},
+	downloadExportHandlers,
 	snapshotComplete: true,
 	agentConfig: {id: "a", name: "A", message: "hi"},
 	askUserQuestion: true,
@@ -79,6 +85,7 @@ describe("useAgentToolTransports", () => {
 			resolvedGenericTools: runtime.resolvedGenericTools,
 			resolvedSpecificTools: runtime.resolvedSpecificTools,
 			toolHandlers: runtime.toolHandlers,
+			downloadExportHandlers: runtime.downloadExportHandlers,
 			snapshotComplete: true,
 			agentConfig: runtime.agentConfig,
 			sessionInfo: undefined,
@@ -100,6 +107,7 @@ describe("useAgentToolTransports", () => {
 			resolvedGenericTools: runtime.resolvedGenericTools,
 			resolvedSpecificTools: runtime.resolvedSpecificTools,
 			toolHandlers: runtime.toolHandlers,
+			downloadExportHandlers: runtime.downloadExportHandlers,
 			snapshotComplete: true,
 			agentConfig: runtime.agentConfig,
 			sessionInfo: undefined,
@@ -144,6 +152,7 @@ describe("useAgentToolTransports", () => {
 			resolvedGenericTools: runtime.resolvedGenericTools,
 			resolvedSpecificTools: runtime.resolvedSpecificTools,
 			toolHandlers: runtime.toolHandlers,
+			downloadExportHandlers: runtime.downloadExportHandlers,
 			snapshotComplete: true,
 			agentConfig: runtime.agentConfig,
 			sessionInfo,

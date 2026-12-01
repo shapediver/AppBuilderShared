@@ -38,6 +38,7 @@ import {
 } from "../lib/executeResolvedTool";
 import {listToolsFromResolved} from "../lib/listToolsFromResolved";
 import {uploadParameterFile} from "../lib/uploadParameterFile";
+import type {DownloadExportHandlers} from "../model/downloadExportTools";
 
 function screenshotOnlyAgent(): IAppBuilderAgent {
 	return {
@@ -64,6 +65,19 @@ function stubHandlers(
 		get_screenshot: unused,
 		get_output: unused,
 		...overrides,
+	};
+}
+
+function unusedDownloadHandlers(): DownloadExportHandlers {
+	return {
+		list_download_export_files: async () => ({
+			success: false,
+			message: "unused",
+		}),
+		get_download_export_file: async () => ({
+			success: false,
+			message: "unused",
+		}),
 	};
 }
 
@@ -108,6 +122,139 @@ describe("listToolsFromResolved", () => {
 			"set_length",
 		]);
 		expect(tools[1]?.inputSchema).toEqual({type: "object"});
+	});
+});
+
+describe("download export tools on an empty generic toolset", () => {
+	it("lists and executes both tools when defaults are off and genericTools is empty", async () => {
+		const list_download_export_files = jest.fn(async () => ({
+			success: true as const,
+			count: 0,
+			files: [],
+			message: "pending",
+		}));
+		const get_download_export_file = jest.fn(async () => ({
+			success: true as const,
+			name: "Drawings.stl",
+			contents: "",
+		}));
+		const mock = createMockCrossWindowApi();
+		const connector = new ToolsApiConnector([], stubHandlers(), mock, {
+			list_download_export_files,
+			get_download_export_file,
+		});
+		const client = new ToolsApi(mock);
+		await Promise.all([connector.peerIsReady, client.peerIsReady]);
+		const {tools} = await client.listTools();
+		expect(tools.map((tool) => tool.name)).toEqual([
+			"list_download_export_files",
+			"get_download_export_file",
+		]);
+		expect(tools[0]?.description).toContain(
+			"Lists the files of one download export",
+		);
+		expect(tools[0]?.description).toContain(
+			"Returns the count, the name, and the size",
+		);
+		expect(tools[1]?.description).toContain("base64");
+		expect(tools[1]?.description).toContain(
+			"maximumBytes limits the file byte length",
+		);
+		expect(tools[0]).not.toHaveProperty("annotations");
+		await expect(
+			client.execute({
+				name: "list_download_export_files",
+				input: {name: "Drawings"},
+			}),
+		).resolves.toEqual({
+			success: true,
+			count: 0,
+			files: [],
+			message: "pending",
+		});
+		await expect(
+			client.execute({
+				name: "get_download_export_file",
+				input: {name: "Drawings", index: 0},
+			}),
+		).resolves.toEqual({
+			success: true,
+			name: "Drawings.stl",
+			contents: "",
+		});
+		expect(list_download_export_files).toHaveBeenCalledWith({
+			name: "Drawings",
+		});
+		expect(get_download_export_file).toHaveBeenCalledWith({
+			name: "Drawings",
+			index: 0,
+		});
+		await expect(
+			client.execute({name: "nope", input: {}}),
+		).resolves.toEqual({
+			success: false,
+			message: 'Tool "nope" does not exist.',
+		});
+		expect(list_download_export_files).toHaveBeenCalledTimes(1);
+		expect(get_download_export_file).toHaveBeenCalledTimes(1);
+		connector.cancel();
+	});
+
+	it("keeps a specific tool with the same name and still runs the download handler", async () => {
+		const specificExecute = jest.fn(async () => ({
+			success: true as const,
+			from: "specific",
+		}));
+		const list_download_export_files = jest.fn(async () => ({
+			success: true as const,
+			count: 1,
+			files: [{name: "Drawings.stl"}],
+		}));
+		const get_download_export_file = jest.fn(async () => ({
+			success: true as const,
+			name: "Drawings.stl",
+			contents: "",
+		}));
+		const specific: ExecutableSpecificTool = {
+			name: "list_download_export_files",
+			description: "Specific list",
+			inputSchema: {type: "object"},
+			execute: specificExecute,
+		};
+		const mock = createMockCrossWindowApi();
+		const connector = new ToolsApiConnector(
+			[],
+			stubHandlers(),
+			mock,
+			{list_download_export_files, get_download_export_file},
+			undefined,
+			undefined,
+			undefined,
+			[specific],
+		);
+		const client = new ToolsApi(mock);
+		await Promise.all([connector.peerIsReady, client.peerIsReady]);
+		const {tools} = await client.listTools();
+		expect(tools.map((tool) => tool.name)).toEqual([
+			"list_download_export_files",
+			"list_download_export_files",
+			"get_download_export_file",
+		]);
+		await expect(
+			client.execute({
+				name: "list_download_export_files",
+				input: {name: "Drawings"},
+			}),
+		).resolves.toEqual({
+			success: true,
+			count: 1,
+			files: [{name: "Drawings.stl"}],
+		});
+		expect(specificExecute).not.toHaveBeenCalled();
+		expect(list_download_export_files).toHaveBeenCalledWith({
+			name: "Drawings",
+		});
+		connector.cancel();
 	});
 });
 
@@ -254,12 +401,15 @@ describe("ToolsApi over mock ICrossWindowApi", () => {
 			resolveToolset(undefined),
 			stubHandlers(),
 			mock,
+			unusedDownloadHandlers(),
 		);
 		const client = new ToolsApi(mock);
 		await Promise.all([connector.peerIsReady, client.peerIsReady]);
 		const {tools} = await client.listTools();
 		expect(tools.map((t) => t.name)).toEqual([
 			...IN_SCOPE_GENERIC_TOOL_NAMES,
+			"list_download_export_files",
+			"get_download_export_file",
 		]);
 		connector.cancel();
 	});
@@ -277,11 +427,17 @@ describe("ToolsApi over mock ICrossWindowApi", () => {
 			resolveToolset(agent),
 			stubHandlers(),
 			mock,
+			unusedDownloadHandlers(),
 		);
 		const client = new ToolsApi(mock);
 		await Promise.all([connector.peerIsReady, client.peerIsReady]);
 		const {tools} = await client.listTools();
-		expect(tools.map((t) => t.name)).toEqual(["get_screenshot"]);
+		expect(tools.map((t) => t.name)).toEqual([
+			"get_screenshot",
+			"list_download_export_files",
+			"get_download_export_file",
+		]);
+		expect(tools.map((t) => t.name)).not.toContain("ask_user_question");
 		connector.cancel();
 	});
 
@@ -293,6 +449,7 @@ describe("ToolsApi over mock ICrossWindowApi", () => {
 				resolveToolset(agent),
 				stubHandlers(),
 				mock,
+				unusedDownloadHandlers(),
 				undefined,
 				agent,
 				undefined,
@@ -322,6 +479,7 @@ describe("ToolsApi over mock ICrossWindowApi", () => {
 			resolveToolset(agent),
 			stubHandlers(),
 			mock,
+			unusedDownloadHandlers(),
 			undefined,
 			agent,
 		);
@@ -341,6 +499,7 @@ describe("ToolsApi over mock ICrossWindowApi", () => {
 			resolveToolset(screenshotOnlyAgent()),
 			stubHandlers(),
 			withName,
+			unusedDownloadHandlers(),
 			undefined,
 			{...screenshotOnlyAgent(), profileName: "org-default"},
 		);
@@ -362,6 +521,7 @@ describe("ToolsApi over mock ICrossWindowApi", () => {
 			resolveToolset(screenshotOnlyAgent()),
 			stubHandlers(),
 			empty,
+			unusedDownloadHandlers(),
 			undefined,
 			{...screenshotOnlyAgent(), profileName: ""},
 		);
@@ -385,6 +545,7 @@ describe("ToolsApi over mock ICrossWindowApi", () => {
 			resolveToolset(agent),
 			stubHandlers(),
 			mock,
+			unusedDownloadHandlers(),
 			undefined,
 			agent,
 			undefined,
@@ -419,6 +580,7 @@ describe("ToolsApi over mock ICrossWindowApi", () => {
 			resolveToolset(agent),
 			stubHandlers(),
 			mock,
+			unusedDownloadHandlers(),
 			undefined,
 			agent,
 		);
@@ -437,6 +599,7 @@ describe("ToolsApi over mock ICrossWindowApi", () => {
 			resolveToolset(undefined),
 			stubHandlers(),
 			mock,
+			unusedDownloadHandlers(),
 		);
 		const client = new ToolsApi(mock);
 		await Promise.all([connector.peerIsReady, client.peerIsReady]);
@@ -450,6 +613,7 @@ describe("ToolsApi over mock ICrossWindowApi", () => {
 			resolveToolset(undefined),
 			stubHandlers(),
 			mock,
+			unusedDownloadHandlers(),
 			undefined,
 			undefined,
 		);
@@ -470,6 +634,7 @@ describe("ToolsApi over mock ICrossWindowApi", () => {
 			resolveToolset(undefined),
 			stubHandlers(),
 			mock,
+			unusedDownloadHandlers(),
 			undefined,
 			undefined,
 			sessionInfo,
@@ -487,6 +652,7 @@ describe("ToolsApi over mock ICrossWindowApi", () => {
 			resolveToolset(undefined),
 			stubHandlers(),
 			mock,
+			unusedDownloadHandlers(),
 			undefined,
 			undefined,
 			sessionInfo,
@@ -514,6 +680,7 @@ describe("ToolsApi over mock ICrossWindowApi", () => {
 			resolveToolset(undefined),
 			stubHandlers(),
 			mock,
+			unusedDownloadHandlers(),
 		);
 		const client = new ToolsApi(mock);
 		await Promise.all([connector.peerIsReady, client.peerIsReady]);
@@ -529,6 +696,7 @@ describe("ToolsApi over mock ICrossWindowApi", () => {
 			resolveToolset(undefined),
 			stubHandlers(),
 			mock,
+			unusedDownloadHandlers(),
 			undefined,
 			undefined,
 			{jwtToken: "tok", slug: "", modelStateId: undefined},
@@ -547,6 +715,7 @@ describe("ToolsApi over mock ICrossWindowApi", () => {
 			resolveToolset(undefined),
 			stubHandlers(),
 			mock,
+			unusedDownloadHandlers(),
 		);
 		const client = new ToolsApi(mock);
 		await Promise.all([connector.peerIsReady, client.peerIsReady]);
@@ -560,6 +729,7 @@ describe("ToolsApi over mock ICrossWindowApi", () => {
 			resolveToolset(undefined),
 			stubHandlers(),
 			mock,
+			unusedDownloadHandlers(),
 			undefined,
 			undefined,
 			{slug: "my-model"},
@@ -586,6 +756,7 @@ describe("ToolsApi over mock ICrossWindowApi", () => {
 			resolveToolset(agent),
 			stubHandlers({get_screenshot}),
 			mock,
+			unusedDownloadHandlers(),
 			undefined,
 			agent,
 			sessionInfo,
@@ -593,7 +764,11 @@ describe("ToolsApi over mock ICrossWindowApi", () => {
 		const client = new ToolsApi(mock);
 		await Promise.all([connector.peerIsReady, client.peerIsReady]);
 		const {tools} = await client.listTools();
-		expect(tools.map((t) => t.name)).toEqual(["get_screenshot"]);
+		expect(tools.map((t) => t.name)).toEqual([
+			"get_screenshot",
+			"list_download_export_files",
+			"get_download_export_file",
+		]);
 		await expect(
 			client.execute({name: "get_screenshot", input: {}}),
 		).resolves.toEqual({success: true});
@@ -621,6 +796,7 @@ describe("ToolsApi over mock ICrossWindowApi", () => {
 			resolveToolset(undefined),
 			stubHandlers(),
 			mock,
+			unusedDownloadHandlers(),
 		);
 		const client = new ToolsApi(mock);
 		await Promise.all([connector.peerIsReady, client.peerIsReady]);
@@ -641,6 +817,7 @@ describe("ToolsApi over mock ICrossWindowApi", () => {
 			resolveToolset(undefined),
 			stubHandlers(),
 			mock,
+			unusedDownloadHandlers(),
 		);
 		const client = new ToolsApi(mock);
 		await Promise.all([connector.peerIsReady, client.peerIsReady]);
@@ -673,6 +850,7 @@ describe("ToolsApi over mock ICrossWindowApi", () => {
 			resolveToolset(undefined),
 			stubHandlers({get_screenshot}),
 			mock,
+			unusedDownloadHandlers(),
 		);
 		const client = new ToolsApi(mock);
 		await Promise.all([connector.peerIsReady, client.peerIsReady]);
@@ -697,6 +875,7 @@ describe("ToolsApi over mock ICrossWindowApi", () => {
 			resolveToolset(screenshotOnlyAgent()),
 			stubHandlers({list_parameter_definitions}),
 			mock,
+			unusedDownloadHandlers(),
 		);
 		const client = new ToolsApi(mock);
 		await Promise.all([connector.peerIsReady, client.peerIsReady]);
@@ -718,6 +897,7 @@ describe("ToolsApi over mock ICrossWindowApi", () => {
 			resolveToolset(undefined),
 			stubHandlers(),
 			mock,
+			unusedDownloadHandlers(),
 		);
 		const client = new ToolsApi(mock);
 		await Promise.all([connector.peerIsReady, client.peerIsReady]);
@@ -741,6 +921,7 @@ describe("ToolsApi over mock ICrossWindowApi", () => {
 			resolveToolset(undefined),
 			stubHandlers(),
 			mock,
+			unusedDownloadHandlers(),
 		);
 		expect(mock.cancelHandshake).not.toHaveBeenCalled();
 		connector.cancel();
@@ -758,6 +939,7 @@ describe("ToolsApi over mock ICrossWindowApi", () => {
 			resolveToolset(undefined),
 			stubHandlers(),
 			mock,
+			unusedDownloadHandlers(),
 			undefined,
 			undefined,
 			undefined,
@@ -792,6 +974,7 @@ describe("ToolsApi over mock ICrossWindowApi", () => {
 			resolveToolset(undefined),
 			stubHandlers(),
 			mock,
+			unusedDownloadHandlers(),
 		);
 		const client = new ToolsApi(mock);
 		await Promise.all([connector.peerIsReady, client.peerIsReady]);
@@ -810,6 +993,7 @@ describe("ToolsApi over mock ICrossWindowApi", () => {
 			resolveToolset(undefined),
 			stubHandlers(),
 			mock,
+			unusedDownloadHandlers(),
 		);
 		const client = new ToolsApi(mock);
 		await Promise.all([connector.peerIsReady, client.peerIsReady]);
@@ -851,6 +1035,7 @@ describe("ToolsApi over mock ICrossWindowApi", () => {
 			resolveToolset(undefined),
 			stubHandlers(),
 			mock,
+			unusedDownloadHandlers(),
 		);
 		connector.cancel();
 		resolveHandshake({origin: "test", name: "agent"});
@@ -952,6 +1137,7 @@ describe("ToolsApiConnectorFactoryClass defaults", () => {
 			peerWindow,
 			resolveToolset(undefined),
 			stubHandlers(),
+			unusedDownloadHandlers(),
 		);
 		expect(getWindowApi).toHaveBeenCalledWith(
 			peerWindow,
@@ -967,6 +1153,7 @@ describe("ToolsApiConnectorFactoryClass defaults", () => {
 			peerWindow,
 			resolveToolset(undefined),
 			stubHandlers(),
+			unusedDownloadHandlers(),
 			undefined,
 			undefined,
 			{timeout: 5},
@@ -989,6 +1176,7 @@ describe("ToolsApiConnectorFactoryClass defaults", () => {
 			peerWindow,
 			resolveToolset(agent),
 			stubHandlers(),
+			unusedDownloadHandlers(),
 			undefined,
 			undefined,
 			undefined,
@@ -1018,6 +1206,7 @@ describe("ToolsApiConnectorFactoryClass defaults", () => {
 			peerWindow,
 			resolveToolset(undefined),
 			stubHandlers(),
+			unusedDownloadHandlers(),
 			undefined,
 			undefined,
 			undefined,
@@ -1088,6 +1277,7 @@ describe("uploadParameterFile over ToolsApi", () => {
 			resolveToolset(undefined),
 			stubHandlers(),
 			mock,
+			unusedDownloadHandlers(),
 			undefined,
 			undefined,
 			undefined,

@@ -15,6 +15,7 @@ import type {
 	IToolsApiHandlerMap,
 	IToolsApiModelStateHandlers,
 } from "../config/toolsApiConnector";
+import type {DownloadExportHandlers} from "./downloadExportTools";
 
 /**
  * Props for the App Builder ToolsApi **server** hook.
@@ -38,6 +39,8 @@ export type UseToolsApiConnectorProps = {
 	resolvedSpecificTools?: ExecutableSpecificTool[];
 	/** Live handlers keyed by generic tool name. Same object WebMCP registers. */
 	toolHandlers: IToolsApiHandlerMap;
+	/** Download export handlers. Passed to ToolsApi only, not to WebMCP. */
+	downloadExportHandlers: DownloadExportHandlers;
 	/**
 	 * `true` once `takeAgentSnapshot` left `"unset"`.
 	 * Handshake must not start with a fluctuating / empty toolset.
@@ -105,8 +108,8 @@ export type UseToolsApiConnectorProps = {
  *         ├─ useWebMcpTools (same map)              │
  *         └─ useToolsApiConnector  ←── postMessage ─┘
  *              ToolsApiConnector
- *              LIST_TOOLS  → listToolsFromResolved
- *              EXECUTE_TOOL → executeResolvedTool → handlers or tool.execute
+ *              LIST_TOOLS  → listToolsFromResolved, then the download export tools
+ *              EXECUTE_TOOL → download export handlers, else executeResolvedTool
  *              GET_AGENT_CONFIG → { id, name, message, profileName? } | null
  *              GET_SESSION_INFO → { jwtToken, slug, modelStateId }
  *              REFRESH_JWT_TOKEN → refreshJwtToken, then { jwtToken }
@@ -125,7 +128,7 @@ export type UseToolsApiConnectorProps = {
  * `useAgentToolRuntime` / `useAgentToolHandlers`.
  *
  * **Lifecycle.**
- * 1. `ToolsApiConnectorFactory.getConnectorApi(peer, tools, handlers, "app", "agent", {timeout: 20000})`
+ * 1. `ToolsApiConnectorFactory.getConnectorApi(peer, tools, handlers, downloadExportHandlers, "app", "agent", {timeout: 20000})`
  * 2. Connector registers LIST_TOOLS / EXECUTE_TOOL / GET_AGENT_CONFIG /
  *    GET_SESSION_INFO / REFRESH_JWT_TOKEN / GET_THEME **then** starts handshake.
  * 3. `peerIsReady` rejection is swallowed so a missed handshake is not an
@@ -154,6 +157,7 @@ export function useToolsApiConnector(
 		resolvedGenericTools,
 		resolvedSpecificTools = [],
 		toolHandlers,
+		downloadExportHandlers,
 		snapshotComplete,
 		agentConfig,
 		sessionInfo,
@@ -171,6 +175,8 @@ export function useToolsApiConnector(
 	resolvedSpecificToolsRef.current = resolvedSpecificTools;
 	const toolHandlersRef = useRef(toolHandlers);
 	toolHandlersRef.current = toolHandlers;
+	const downloadExportHandlersRef = useRef(downloadExportHandlers);
+	downloadExportHandlersRef.current = downloadExportHandlers;
 	const agentConfigRef = useRef(agentConfig);
 	agentConfigRef.current = agentConfig;
 	const sessionInfoRef = useRef(sessionInfo);
@@ -203,6 +209,7 @@ export function useToolsApiConnector(
 					peerWindow,
 					resolvedGenericToolsRef.current,
 					toolHandlersRef.current,
+					downloadExportHandlersRef.current,
 					TOOLS_API_NAME_APP,
 					TOOLS_API_NAME_AGENT,
 					{timeout: TOOLS_API_TIMEOUT_MS},

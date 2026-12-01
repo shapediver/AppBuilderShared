@@ -2,6 +2,7 @@ import type {
 	ICrossWindowApiOptions,
 	ICrossWindowPeerInfo,
 } from "@AppBuilderLib/shared/config/crosswindowapi/crosswindowapi";
+import type {DownloadExportHandlers} from "../model/downloadExportTools";
 import type {InScopeGenericToolName} from "./inScopeGenericTools";
 import type {ExecutableSpecificTool} from "./resolveSpecificTools";
 import type {ResolvedGenericTool} from "./resolveToolset";
@@ -74,6 +75,7 @@ export interface IToolsApiConnectorFactory {
 		window: Window,
 		resolvedGenericTools: ResolvedGenericTool[],
 		toolHandlers: IToolsApiHandlerMap,
+		downloadExportHandlers: DownloadExportHandlers,
 		name?: string,
 		peerName?: string,
 		options?: ICrossWindowApiOptions,

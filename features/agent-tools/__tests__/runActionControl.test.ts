@@ -66,6 +66,7 @@ function createDeps(overrides: Partial<AgentToolsDeps> = {}): AgentToolsDeps {
 		getScreenshot: jest.fn().mockResolvedValue(undefined),
 		getAvailableNodes: () => [],
 		getOutputByName: () => undefined,
+		getExportByName: () => undefined,
 		...overrides,
 	};
 }
