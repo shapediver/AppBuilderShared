@@ -83,20 +83,20 @@ describe("applyParameterUpdates", () => {
 	});
 
 	it("unsupported type: WebMCP error, no batch", async () => {
-		const upload = param("file-1", {
-			name: "Upload",
-			type: ResParameterType.FILE,
+		const upload = param("drawing-1", {
+			name: "Sketch",
+			type: ResParameterType.DRAWING,
 		});
 		const result = await applyParameterUpdates(
 			defaultNamespace,
 			getParametersFor({[defaultNamespace]: [upload]}),
-			[{name: "Upload", value: "x"}],
+			[{name: "Sketch", value: "x"}],
 			batchUpdate,
 		);
 
 		expect(result.applied).toEqual([]);
 		expect(result.errors).toHaveLength(1);
-		expect(result.errors[0].name).toBe("Upload");
+		expect(result.errors[0].name).toBe("Sketch");
 		expect(result.errors[0].message).toContain(
 			"is not supported for setting via agent tools.",
 		);
@@ -193,6 +193,61 @@ describe("applyParameterUpdates", () => {
 		expect(result.applied).toEqual(["height"]);
 		expect(batchUpdate).toHaveBeenCalledWith({
 			other: {height: 55},
+		});
+	});
+
+	it("stores a file id or empty string and rejects any other file value", async () => {
+		const fileId = "11111111-1111-4111-8111-111111111111";
+		const file = param("file-1", {
+			name: "Upload",
+			type: ResParameterType.FILE,
+		});
+		const cleared = param("file-2", {
+			name: "Clear",
+			type: ResParameterType.FILE,
+		});
+		const rejected = param("file-3", {
+			name: "Bad",
+			type: ResParameterType.FILE,
+		});
+		const width = param("width", {
+			name: "Width",
+			type: ResParameterType.FLOAT,
+		});
+		const label = param("label", {
+			name: "Label",
+			type: ResParameterType.STRING,
+		});
+		const result = await applyParameterUpdates(
+			defaultNamespace,
+			getParametersFor({
+				[defaultNamespace]: [file, cleared, rejected, width, label],
+			}),
+			[
+				{name: "Upload", value: fileId},
+				{name: "Clear", value: ""},
+				{name: "Bad", value: "not-a-file-id"},
+				{name: "Width", value: 42},
+				{name: "Label", value: "oak"},
+			],
+			batchUpdate,
+		);
+
+		expect(result.errors).toEqual([
+			{
+				name: "Bad",
+				message:
+					'Value "not-a-file-id" is not valid for parameter "Bad" (File). Use a file id or "".',
+			},
+		]);
+		expect(result.applied).toEqual(["file-1", "file-2", "width", "label"]);
+		expect(batchUpdate).toHaveBeenCalledWith({
+			[defaultNamespace]: {
+				"file-1": fileId,
+				"file-2": "",
+				width: 42,
+				label: "oak",
+			},
 		});
 	});
 });

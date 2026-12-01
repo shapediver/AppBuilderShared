@@ -17,6 +17,7 @@ export const AGENT_TOOL_META: Record<InScopeGenericToolName, AgentToolMeta> = {
 			"Returns { parameters: [...], errors?: [{ name, message }] } with id, name, namespace (session id), type, settable, choices/min/max/step, settings, currentValue, and description when the agent settings provide one. " +
 			"step is the slider step for Float, Int, Even, and Odd. " +
 			"settable=false means read-only via set_parameter_values (unsupported type). " +
+			"File parameters are settable. format lists the MIME types, or [] when the definition has none. max is the maximum size in bytes, or null when the definition has none. " +
 			"Selection parameters have type Interaction and settings { type: 'selection', props: { minimumSelection, maximumSelection } } (number of nodes to select); values are {names: string[]}. " +
 			"Their selectable node names are not listed here: read props.availableNodes with get_parameter_values. " +
 			"Trust type over display name (e.g. name Color may still be StringList).",
@@ -41,6 +42,7 @@ export const AGENT_TOOL_META: Record<InScopeGenericToolName, AgentToolMeta> = {
 			"Value rules: Bool=boolean; Int/Float/Even/Odd=number in range, written as the slider value (step, decimal places, or nearest mark); String=text; " +
 			"StringList=0-based integer index only (1 = second choice), never the label and never {index:N}; " +
 			"Color={red,green,blue,alpha} 0-255; " +
+			'File=a file id or "" to clear, and this call does not upload a file. ' +
 			"selection (Interaction)={names:[...]} with unique node names from props.availableNodes of get_parameter_values, count within settings.props minimumSelection/maximumSelection ({names:[]} clears when minimumSelection is 0). " +
 			"Returns { applied: string[], errors: [{ name, message }], adjustments?: [{ name, requested, value }] }. " +
 			"adjustments lists numbers that were snapped. Valid updates still apply when others fail.",

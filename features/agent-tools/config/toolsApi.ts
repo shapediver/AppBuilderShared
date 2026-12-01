@@ -73,6 +73,14 @@ export const MESSAGE_TYPE_CREATE_MODEL_STATE = "CREATE_MODEL_STATE";
 export const MESSAGE_TYPE_IMPORT_MODEL_STATE = "IMPORT_MODEL_STATE";
 
 /**
+ * CrossWindow message type: agent asks App Builder to download an https file
+ * and upload it to a file parameter. Not an agent tool — omitted from
+ * `listTools`. Payload is {@link IUploadParameterFileData}. Reply is
+ * {@link IUploadParameterFileResult}.
+ */
+export const MESSAGE_TYPE_UPLOAD_PARAMETER_FILE = "UPLOAD_PARAMETER_FILE";
+
+/**
  * CrossWindow handshake name for ToolsApi (same role as ECommerce's ready handshake).
  * Listeners for LIST_TOOLS / EXECUTE_TOOL / GET_AGENT_CONFIG / GET_SESSION_INFO /
  * REFRESH_JWT_TOKEN / GET_THEME / CREATE_MODEL_STATE / IMPORT_MODEL_STATE must be registered **before** this runs,
@@ -88,6 +96,9 @@ export const TOOLS_API_NAME_AGENT = "tools_agent";
 
 /** Default CrossWindow timeout for handshake and request/reply (ms). */
 export const TOOLS_API_TIMEOUT_MS = 20000;
+
+/** CrossWindow timeout for {@link MESSAGE_TYPE_UPLOAD_PARAMETER_FILE} (ms). */
+export const UPLOAD_PARAMETER_FILE_TIMEOUT_MS = 180_000;
 
 /** One tool as advertised by `listTools()` (schema-only; execution stays in App Builder). */
 export interface IListToolsTool {
@@ -228,6 +239,20 @@ export type IToolsApiImportModelStateData = IModelStateWireImportData;
 /** Reply from {@link IToolsApi.importModelState}. */
 export type IToolsApiImportModelStateResult = IModelStateWireImportResult;
 
+/** Body of UPLOAD_PARAMETER_FILE. `size` is the declared byte length. */
+export interface IUploadParameterFileData {
+	name: string;
+	url: string;
+	size: number;
+	sessionId?: string;
+	filename?: string;
+}
+
+/** Reply from {@link IToolsApi.uploadParameterFile}. */
+export interface IUploadParameterFileResult {
+	fileId: string;
+}
+
 /**
  * Agent-window **client**. Lives in the peer that does **not** run tool handlers.
  *
@@ -266,6 +291,19 @@ export interface IToolsApi {
 	importModelState(
 		data: IToolsApiImportModelStateData,
 	): Promise<IToolsApiImportModelStateResult>;
+	/**
+	 * Download an https file and upload it to a file parameter.
+	 * Not an agent tool — omitted from `listTools`.
+	 * Uses {@link UPLOAD_PARAMETER_FILE_TIMEOUT_MS}.
+	 *
+	 * The agent passes a presigned URL. That URL must not enter the agent's
+	 * LLM context. A generic tool would expose this input schema through
+	 * `listTools`, and the agent would have to rewrite the schema so the
+	 * model never sees the URL.
+	 */
+	uploadParameterFile(
+		data: IUploadParameterFileData,
+	): Promise<IUploadParameterFileResult>;
 }
 
 /**

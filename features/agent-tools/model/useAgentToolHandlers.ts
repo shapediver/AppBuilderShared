@@ -8,7 +8,7 @@ import {
 	type GenericToolSettings,
 } from "@AppBuilderLib/features/appbuilder/config/appbuilderagent";
 import {useShapeDiverStoreToolbars} from "@AppBuilderLib/features/appbuilder/model/useShapeDiverStoreToolbars";
-import {useContext, useMemo, useRef} from "react";
+import {useCallback, useContext, useMemo, useRef} from "react";
 import {useShallow} from "zustand/react/shallow";
 import {
 	defaultSettingsFor,
@@ -20,9 +20,12 @@ import type {
 	ResolvedSpecificTool,
 } from "../config/resolveSpecificTools";
 import type {ResolvedGenericTool} from "../config/resolveToolset";
+import type {IUploadParameterFileResult} from "../config/toolsApi";
 import type {IToolsApiHandlerMap} from "../config/toolsApiConnector";
+import {uploadParameterFile as runUploadParameterFile} from "../lib/uploadParameterFile";
 import type {AgentToolsDeps} from "./agentToolsDeps";
 import {buildAgentToolsDeps} from "./buildAgentToolsDeps";
+import {collectFilteredParameters} from "./collectFilteredParameters";
 import {handleGetCamera} from "./handlers/getCamera";
 import {handleGetOutput} from "./handlers/getOutput";
 import {handleGetParameterValues} from "./handlers/getParameterValues";
@@ -64,6 +67,9 @@ export function useAgentToolHandlers(args: {
 }): {
 	toolHandlers: AgentToolHandlerMap;
 	resolvedSpecificTools: ExecutableSpecificTool[];
+	uploadParameterFile: (
+		input: unknown,
+	) => Promise<IUploadParameterFileResult>;
 } {
 	const {
 		namespace,
@@ -94,6 +100,9 @@ export function useAgentToolHandlers(args: {
 
 	const resolvedGenericToolsRef = useRef(resolvedGenericTools);
 	resolvedGenericToolsRef.current = resolvedGenericTools;
+
+	const sessionsRef = useRef(sessions);
+	sessionsRef.current = sessions;
 
 	const depsRef = useRef<AgentToolsDeps>(null!);
 	depsRef.current = buildAgentToolsDeps({
@@ -167,5 +176,34 @@ export function useAgentToolHandlers(args: {
 			runSpecificTool(tool, input, depsRef.current),
 	}));
 
-	return {toolHandlers, resolvedSpecificTools: executableSpecificTools};
+	const uploadParameterFile = useCallback(
+		(input: unknown) =>
+			runUploadParameterFile(input, {
+				getControllerNamespace: () =>
+					depsRef.current.controllerNamespace,
+				getParameters: (namespace) =>
+					depsRef.current.getLiveParameters(namespace),
+				getSession: (namespace) => sessionsRef.current[namespace],
+				isExposed: (namespace, parameter) =>
+					collectFilteredParameters(
+						settingsForTool(
+							resolvedGenericToolsRef.current,
+							GenericToolName.ListParameterDefinitions,
+						),
+						depsRef.current,
+					).some(
+						(item) =>
+							item.namespace === namespace &&
+							item.parameter.definition.id ===
+								parameter.definition.id,
+					),
+			}),
+		[],
+	);
+
+	return {
+		toolHandlers,
+		resolvedSpecificTools: executableSpecificTools,
+		uploadParameterFile,
+	};
 }

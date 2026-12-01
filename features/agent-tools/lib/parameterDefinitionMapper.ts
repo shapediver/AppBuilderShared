@@ -57,6 +57,9 @@ export function mapParameterDefinition(
 	} else if (def.type === ResParameterType.COLOR) {
 		item.currentValue = decomposeSdColor(currentValue as string);
 		item.defaultValue = decomposeSdColor(def.defval as string);
+	} else if (def.type === ResParameterType.FILE) {
+		item.format = def.format ?? [];
+		item.max = def.max ?? null;
 	} else if (
 		def.type === ResParameterType.EVEN ||
 		def.type === ResParameterType.ODD ||
