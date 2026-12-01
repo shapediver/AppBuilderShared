@@ -248,7 +248,11 @@ export function useSessionWithAppBuilder(
 			exportCacheRef.current = entry;
 			promise.then(
 				(text) => (entry.text = text),
-				() => undefined,
+				() => {
+					// a failed download is requested again on the next call
+					if (exportCacheRef.current === entry)
+						exportCacheRef.current = undefined;
+				},
 			);
 
 			return promise;

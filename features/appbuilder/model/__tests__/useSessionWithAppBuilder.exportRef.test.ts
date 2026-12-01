@@ -191,6 +191,14 @@ describe("useSessionWithAppBuilder with an export reference", () => {
 		// loading ends on error too
 		expect(removeProcessManager).toHaveBeenCalledWith("pm-1");
 		expect(result.current.customParametersLoaded).toBe(true);
+
+		// a later call for the same node requests the export again
+		fetchExportText.mockResolvedValue(JSON.stringify(appData("export")));
+		await act(async () => {
+			await emit(initialNode);
+		});
+		expect(fetchExportText).toHaveBeenCalledTimes(2);
+		expect(result.current.appBuilderData).toEqual(appData("export"));
 	});
 
 	it("sets an error when the export holds invalid JSON", async () => {
