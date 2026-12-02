@@ -15,18 +15,39 @@ const IDENTITY = mat4.create();
  */
 const IDENTITY_TOLERANCE = 1e-4;
 
-const isClose = (
-	matrix: readonly number[],
-	other: ArrayLike<number>,
-): boolean =>
+const isIdentity = (matrix: readonly number[]): boolean =>
 	matrix.every(
 		(value, i) =>
-			Math.abs(value - other[i]) <=
+			Math.abs(value - IDENTITY[i]) <=
 			IDENTITY_TOLERANCE * Math.max(1, Math.abs(value)),
 	);
 
-const isIdentity = (matrix: readonly number[]): boolean =>
-	isClose(matrix, IDENTITY);
+/** Indices of the translation in a column-major 4x4 matrix. */
+const TRANSLATION = [12, 13, 14];
+
+/**
+ * Whether two transformations are equal up to rounding errors. The rounding
+ * error of the translation grows with the distance from the origin, on every
+ * axis, so its tolerance is relative to the length of the translation.
+ */
+const isClose = (
+	matrix: readonly number[],
+	other: readonly number[],
+): boolean => {
+	const distance = Math.max(
+		1,
+		Math.hypot(...TRANSLATION.map((i) => matrix[i])),
+		Math.hypot(...TRANSLATION.map((i) => other[i])),
+	);
+	return matrix.every(
+		(value, i) =>
+			Math.abs(value - other[i]) <=
+			IDENTITY_TOLERANCE *
+				(TRANSLATION.includes(i)
+					? distance
+					: Math.max(1, Math.abs(value))),
+	);
+};
 
 const isMatrix = (matrix: readonly number[] | undefined): matrix is number[] =>
 	matrix !== undefined && matrix.length === 16;

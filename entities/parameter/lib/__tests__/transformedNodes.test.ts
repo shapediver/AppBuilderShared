@@ -268,6 +268,33 @@ describe("hasLocalTransformationDelta", () => {
 		).toBe(true);
 	});
 
+	it("scales the translation tolerance with the distance from the origin", () => {
+		const noise = [
+			1, 0, 0.0005721750785596669, 0, -0.0005001197569072247, 1, 0, 0, 0,
+			0, 1, 0, 0, 0, 0, 1,
+		];
+		const far = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 5000, 0, 0, 1];
+		const committed = [{name: "a", transformation: far}];
+		const at = (dx: number, dy: number) =>
+			hasLocalTransformationDelta(
+				[
+					{
+						name: "a",
+						transformation: far.map((v, i) =>
+							i === 12 ? v + dx : i === 13 ? v + dy : v,
+						),
+						localTransformations: noise,
+					},
+				],
+				committed,
+			);
+		// rounding at 5000 units from the origin, on another axis too
+		expect(at(0.02, 0.05)).toBe(false);
+		// a real move of 2 units is still detected
+		expect(at(2, 0)).toBe(true);
+		expect(at(0, 2)).toBe(true);
+	});
+
 	it("treats a malformed matrix as no delta", () => {
 		expect(
 			hasLocalTransformationDelta([{localTransformations: [1, 0, 0, 1]}]),
