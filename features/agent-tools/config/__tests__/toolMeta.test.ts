@@ -4,6 +4,7 @@ const noArgumentTools = [
 	"list_parameter_definitions",
 	"list_action_controls",
 	"get_camera",
+	"list_export_definitions",
 ] as const;
 
 describe("AGENT_TOOL_META", () => {

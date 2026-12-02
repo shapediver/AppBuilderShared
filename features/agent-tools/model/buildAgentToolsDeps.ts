@@ -1,4 +1,7 @@
-import type {IShapeDiverStoreParameters} from "@AppBuilderLib/entities/parameter/config/shapediverStoreParameters";
+import type {
+	IExportStore,
+	IShapeDiverStoreParameters,
+} from "@AppBuilderLib/entities/parameter/config/shapediverStoreParameters";
 import {getOutputContent} from "@AppBuilderLib/entities/parameter/lib/getOutputContent";
 import {resetParameterValues} from "@AppBuilderLib/entities/parameter/lib/parameterImportExport";
 import {
@@ -32,7 +35,17 @@ import type {IImportModelStateData} from "@AppBuilderLib/features/model-state/co
 import {importModelStateFromStore} from "@AppBuilderLib/features/model-state/lib/importModelStateFromStore";
 import type {RunActionControlResult} from "../config/triggerActionControl";
 import {collectFromToolbarItems} from "../lib/collectActionControls";
+import {
+	findExportByName,
+	type AgentExportDefinition,
+} from "../lib/filterExportsForAgent";
 import type {AgentToolsDeps} from "./agentToolsDeps";
+import type {
+	DownloadExportDelivery,
+	DownloadExportHandle,
+	ExportBodyStream,
+	ExportHref,
+} from "./downloadExportTools";
 
 export type BuildAgentToolsDepsArgs = {
 	namespace: string;
@@ -157,6 +170,109 @@ async function setViewportCamera(
 	);
 }
 
+async function requestDownload(
+	store: IExportStore,
+): Promise<DownloadExportDelivery> {
+	const response = await store.getState().actions.request();
+	return {
+		version: response.version,
+		uid: response.uid,
+		name: response.name,
+		displayname: response.displayname,
+		filename: response.filename,
+		msg: response.msg,
+		parts: (response.content ?? []).map((part) => ({
+			format: part.format,
+			href: part.href,
+			size: typeof part.size === "number" ? part.size : undefined,
+			contentType: part.contentType,
+		})),
+	};
+}
+
+async function fetchDownloadBody(
+	store: IExportStore,
+	href: ExportHref,
+): Promise<ExportBodyStream> {
+	let response: Response;
+	try {
+		response = await store.getState().actions.fetch(href);
+	} catch {
+		throw new Error("Export file download failed.");
+	}
+	if (!response.ok) {
+		if (response.body) {
+			try {
+				await response.body.cancel();
+			} catch {
+				// The status is the result. A cancel error must not replace it.
+			}
+		}
+		return {ok: false, status: response.status};
+	}
+	if (response.body === null) {
+		return {
+			ok: true,
+			status: response.status,
+			read: async () => null,
+			cancel: async () => undefined,
+		};
+	}
+	const reader = response.body.getReader();
+	return {
+		ok: true,
+		status: response.status,
+		read: async () => {
+			const next = await reader.read();
+			if (next.done) return null;
+			return next.value;
+		},
+		cancel: () => reader.cancel(),
+	};
+}
+
+function getExportByName(
+	namespace: string,
+	name: string,
+): DownloadExportHandle | undefined {
+	const stores = Object.values(
+		useShapeDiverStoreParameters.getState().getExports(namespace),
+	);
+	const definition = findExportByName(
+		stores.map((store) => store.getState().definition),
+		name,
+	);
+	const store = stores.find(
+		(candidate) => candidate.getState().definition === definition,
+	);
+	if (!store) return undefined;
+	const {id, name: exportName, type} = store.getState().definition;
+	return {
+		id,
+		name: exportName,
+		type,
+		request: () => requestDownload(store),
+		fetch: (href) => fetchDownloadBody(store, href),
+	};
+}
+
+function listExports(namespace: string): AgentExportDefinition[] {
+	return Object.values(
+		useShapeDiverStoreParameters.getState().getExports(namespace),
+	).map((store) => {
+		const {id, uid, name, displayname, type, hidden} =
+			store.getState().definition;
+		const definition: AgentExportDefinition = {id, name, type, hidden};
+		if (uid !== undefined) {
+			definition.uid = uid;
+		}
+		if (displayname !== undefined) {
+			definition.displayname = displayname;
+		}
+		return definition;
+	});
+}
+
 /** Wire ShapeDiver stores into `AgentToolsDeps` for tool handlers. */
 export function buildAgentToolsDeps(
 	args: BuildAgentToolsDepsArgs,
@@ -174,6 +290,8 @@ export function buildAgentToolsDeps(
 
 	return {
 		controllerNamespace: namespace,
+		getExportByName,
+		listExports,
 		getLiveParameters: (targetNamespace) =>
 			Object.values(getParameters(targetNamespace)).map((store) =>
 				store.getState(),

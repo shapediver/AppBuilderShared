@@ -10,6 +10,7 @@ import {
 	resolveToolset,
 	type ResolvedGenericTool,
 } from "../config/resolveToolset";
+import type {IToolsApiGetDownloadExportFileResult} from "../config/toolsApi";
 import {AGENT_SNAPSHOT_UNSET, takeAgentSnapshot} from "./takeAgentSnapshot";
 import {
 	useAgentToolHandlers,
@@ -37,6 +38,14 @@ export type UseAgentToolRuntimeResult = {
 	resolvedSpecificTools: ExecutableSpecificTool[];
 	/** Stable handler map (`useMemo` []). Same object for both transports. */
 	toolHandlers: AgentToolHandlerMap;
+	/**
+	 * Direct Tools API file read. Not an agent tool and not registered on WebMCP.
+	 * Uses the resolved `list_export_definitions` settings. When that tool is
+	 * absent, the call fails and does not request the export.
+	 */
+	getDownloadExportFile: (
+		input: unknown,
+	) => Promise<IToolsApiGetDownloadExportFileResult>;
 	/** `false` while snapshot is still `"unset"` — do not handshake / register yet. */
 	snapshotComplete: boolean;
 	/**
@@ -66,7 +75,7 @@ export type UseAgentToolRuntimeResult = {
  *
  * Callers:
  * - `useWebMcpTools({ resolvedGenericTools, resolvedSpecificTools, toolHandlers, snapshotComplete })`
- * - `useToolsApiConnector({ resolvedGenericTools, resolvedSpecificTools, toolHandlers, snapshotComplete, agentConfig, window? })`
+ * - `useToolsApiConnector({ resolvedGenericTools, resolvedSpecificTools, toolHandlers, getDownloadExportFile, snapshotComplete, agentConfig, window? })`
  *
  * Do not resolve the toolset again inside those hooks.
  */
@@ -93,18 +102,23 @@ export function useAgentToolRuntime(
 			? undefined
 			: agentRef.current;
 	const resolvedGenericTools = resolveToolset(agentConfig);
-	const {toolHandlers, resolvedSpecificTools, uploadParameterFile} =
-		useAgentToolHandlers({
-			namespace: namespace ?? "",
-			appBuilderData,
-			resolvedGenericTools,
-			resolvedSpecificTools: resolveSpecificTools(agentConfig),
-		});
+	const {
+		toolHandlers,
+		resolvedSpecificTools,
+		getDownloadExportFile,
+		uploadParameterFile,
+	} = useAgentToolHandlers({
+		namespace: namespace ?? "",
+		appBuilderData,
+		resolvedGenericTools,
+		resolvedSpecificTools: resolveSpecificTools(agentConfig),
+	});
 
 	return {
 		resolvedGenericTools,
 		resolvedSpecificTools,
 		toolHandlers,
+		getDownloadExportFile,
 		snapshotComplete,
 		agentConfig,
 		askUserQuestion: isAskUserQuestionAllowed(agentConfig),

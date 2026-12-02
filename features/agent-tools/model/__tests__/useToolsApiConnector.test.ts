@@ -17,6 +17,11 @@ import {resolveToolset} from "../../config/resolveToolset";
 import type {IToolsApiHandlerMap} from "../../config/toolsApiConnector";
 import {useToolsApiConnector} from "../useToolsApiConnector";
 
+const getDownloadExportFile = async () => ({
+	filename: "unused",
+	contents: "",
+});
+
 function trackUnhandledRejections() {
 	const reasons: unknown[] = [];
 	const onUnhandled = (reason: unknown) => {
@@ -63,6 +68,8 @@ function stubHandlers(): IToolsApiHandlerMap {
 		get_camera: unused,
 		get_screenshot: unused,
 		get_output: unused,
+		list_export_definitions: unused,
+		request_export: unused,
 	};
 }
 
@@ -81,6 +88,7 @@ describe("useToolsApiConnector", () => {
 				useToolsApiConnector({
 					resolvedGenericTools: resolveToolset(undefined),
 					toolHandlers: stubHandlers(),
+					getDownloadExportFile,
 					snapshotComplete: true,
 				}),
 			);
@@ -94,6 +102,7 @@ describe("useToolsApiConnector", () => {
 				window: {} as Window,
 				resolvedGenericTools: resolveToolset(undefined),
 				toolHandlers: stubHandlers(),
+				getDownloadExportFile,
 				snapshotComplete: false,
 			}),
 		);
@@ -109,6 +118,7 @@ describe("useToolsApiConnector", () => {
 				window: peer,
 				resolvedGenericTools,
 				toolHandlers,
+				getDownloadExportFile,
 				snapshotComplete: true,
 			}),
 		);
@@ -118,6 +128,8 @@ describe("useToolsApiConnector", () => {
 			getConnectorApi.mock.calls[0][1].map((t: {name: string}) => t.name),
 		).toEqual([...IN_SCOPE_GENERIC_TOOL_NAMES]);
 		expect(getConnectorApi.mock.calls[0][2]).toBe(toolHandlers);
+		expect(getConnectorApi.mock.calls[0][3]).toBe("tools_app");
+		expect(getConnectorApi.mock.calls[0][15]).toBe(getDownloadExportFile);
 	});
 
 	it("reports the handshake once the peer is ready", async () => {
@@ -126,6 +138,7 @@ describe("useToolsApiConnector", () => {
 				window: {} as Window,
 				resolvedGenericTools: resolveToolset(undefined),
 				toolHandlers: stubHandlers(),
+				getDownloadExportFile,
 				snapshotComplete: true,
 			}),
 		);
@@ -145,6 +158,7 @@ describe("useToolsApiConnector", () => {
 				window: peer,
 				resolvedGenericTools: resolveToolset(undefined),
 				toolHandlers: stubHandlers(),
+				getDownloadExportFile,
 				snapshotComplete: true,
 				agentConfig: agent,
 			}),
@@ -170,6 +184,7 @@ describe("useToolsApiConnector", () => {
 				resolvedGenericTools: resolveToolset(undefined),
 				resolvedSpecificTools,
 				toolHandlers: stubHandlers(),
+				getDownloadExportFile,
 				snapshotComplete: true,
 			}),
 		);
@@ -184,6 +199,7 @@ describe("useToolsApiConnector", () => {
 				window: peer,
 				resolvedGenericTools: resolveToolset(undefined),
 				toolHandlers: stubHandlers(),
+				getDownloadExportFile,
 				snapshotComplete: true,
 				showThreadHistory: false,
 				createThreadOnLoad: true,
@@ -201,6 +217,7 @@ describe("useToolsApiConnector", () => {
 				window: peer,
 				resolvedGenericTools: resolveToolset(undefined),
 				toolHandlers: stubHandlers(),
+				getDownloadExportFile,
 				snapshotComplete: true,
 				askUserQuestion: false,
 			}),
@@ -221,6 +238,7 @@ describe("useToolsApiConnector", () => {
 				window: peer,
 				resolvedGenericTools: resolveToolset(undefined),
 				toolHandlers: stubHandlers(),
+				getDownloadExportFile,
 				snapshotComplete: true,
 				sessionInfo,
 			}),
@@ -243,6 +261,7 @@ describe("useToolsApiConnector", () => {
 				window: peer,
 				resolvedGenericTools: resolveToolset(undefined),
 				toolHandlers: stubHandlers(),
+				getDownloadExportFile,
 				snapshotComplete: true,
 				modelState,
 			}),
@@ -259,6 +278,7 @@ describe("useToolsApiConnector", () => {
 				window: peer,
 				resolvedGenericTools: resolveToolset(undefined),
 				toolHandlers: stubHandlers(),
+				getDownloadExportFile,
 				snapshotComplete: true,
 				refreshJwtToken,
 			}),
@@ -280,6 +300,7 @@ describe("useToolsApiConnector", () => {
 				window: {} as Window,
 				resolvedGenericTools: resolveToolset(undefined),
 				toolHandlers: stubHandlers(),
+				getDownloadExportFile,
 				snapshotComplete: true,
 			}),
 		);
@@ -297,6 +318,7 @@ describe("useToolsApiConnector", () => {
 				window: {} as Window,
 				resolvedGenericTools: resolveToolset(undefined),
 				toolHandlers: stubHandlers(),
+				getDownloadExportFile,
 				snapshotComplete: true,
 			}),
 		);
@@ -320,6 +342,7 @@ describe("useToolsApiConnector", () => {
 				window: {} as Window,
 				resolvedGenericTools: resolveToolset(undefined),
 				toolHandlers: stubHandlers(),
+				getDownloadExportFile,
 				snapshotComplete: true,
 			}),
 		);
@@ -360,6 +383,7 @@ describe("useToolsApiConnector", () => {
 					window,
 					resolvedGenericTools: resolveToolset(undefined),
 					toolHandlers: stubHandlers(),
+					getDownloadExportFile,
 					snapshotComplete: true,
 				}),
 			{initialProps: {window: peerA}},
@@ -401,6 +425,7 @@ describe("useToolsApiConnector", () => {
 					window: {} as Window,
 					resolvedGenericTools: resolveToolset(undefined),
 					toolHandlers: stubHandlers(),
+					getDownloadExportFile,
 					snapshotComplete: true,
 				}),
 			{reactStrictMode: true},

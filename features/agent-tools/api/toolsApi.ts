@@ -6,6 +6,7 @@ import {
 } from "@AppBuilderLib/shared/config/crosswindowapi/crosswindowapi";
 import {CrossWindowApiFactory} from "@AppBuilderLib/shared/lib/crosswindowapi/crosswindowapi";
 import {
+	GET_DOWNLOAD_EXPORT_FILE_TIMEOUT_MS,
 	IExecuteToolData,
 	IListToolsReply,
 	IToolsApi,
@@ -13,6 +14,7 @@ import {
 	MESSAGE_TYPE_CREATE_MODEL_STATE,
 	MESSAGE_TYPE_EXECUTE_TOOL,
 	MESSAGE_TYPE_GET_AGENT_CONFIG,
+	MESSAGE_TYPE_GET_DOWNLOAD_EXPORT_FILE,
 	MESSAGE_TYPE_GET_SESSION_INFO,
 	MESSAGE_TYPE_GET_THEME,
 	MESSAGE_TYPE_IMPORT_MODEL_STATE,
@@ -30,6 +32,8 @@ import {
 	type IAgentTheme,
 	type IToolsApiCreateModelStateData,
 	type IToolsApiCreateModelStateResult,
+	type IToolsApiGetDownloadExportFileData,
+	type IToolsApiGetDownloadExportFileResult,
 	type IToolsApiImportModelStateData,
 	type IToolsApiImportModelStateResult,
 	type IUploadParameterFileData,
@@ -47,9 +51,10 @@ function withDefaultTimeout(
 
 /**
  * Agent-window client. Sends LIST_TOOLS / EXECUTE_TOOL / GET_AGENT_CONFIG /
- * GET_SESSION_INFO / REFRESH_JWT_TOKEN / GET_THEME / CREATE_MODEL_STATE / IMPORT_MODEL_STATE over CrossWindow
+ * GET_SESSION_INFO / REFRESH_JWT_TOKEN / GET_THEME / CREATE_MODEL_STATE / IMPORT_MODEL_STATE /
+ * GET_DOWNLOAD_EXPORT_FILE over CrossWindow
  * after handshake `TOOLS_API_HANDSHAKE`. Does not run tool handlers — App Builder
- * does. Model-state calls are not agent tools.
+ * does. Model-state calls and the download-export file read are not agent tools.
  *
  * Construct via {@link ToolsApiFactoryClass.getClientApi} or
  * {@link ToolsApiFactoryClass.getParentClientApi}, not `new ToolsApi` from app code.
@@ -221,6 +226,21 @@ export class ToolsApi implements IToolsApi {
 			MESSAGE_TYPE_UPLOAD_PARAMETER_FILE,
 			data,
 			UPLOAD_PARAMETER_FILE_TIMEOUT_MS,
+		);
+	}
+
+	/**
+	 * One file from a download export as standard base64.
+	 * Not listed by `listTools`. Uses {@link GET_DOWNLOAD_EXPORT_FILE_TIMEOUT_MS}.
+	 */
+	async getDownloadExportFile(
+		data: IToolsApiGetDownloadExportFileData,
+	): Promise<IToolsApiGetDownloadExportFileResult> {
+		await this.peerIsReady;
+		return this.#crossWindowApi.send(
+			MESSAGE_TYPE_GET_DOWNLOAD_EXPORT_FILE,
+			data,
+			GET_DOWNLOAD_EXPORT_FILE_TIMEOUT_MS,
 		);
 	}
 }

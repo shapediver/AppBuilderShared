@@ -6,6 +6,7 @@ import type {InScopeGenericToolName} from "./inScopeGenericTools";
 import type {ExecutableSpecificTool} from "./resolveSpecificTools";
 import type {ResolvedGenericTool} from "./resolveToolset";
 import type {
+	GetDownloadExportFileHandler,
 	IAgentConfigReply,
 	IAgentSessionInfo,
 	IToolsApiCreateModelStateData,
@@ -39,7 +40,8 @@ export interface IToolsApiModelStateHandlers {
 
 /**
  * App Builder **server**. Owns LIST_TOOLS / EXECUTE_TOOL / GET_AGENT_CONFIG /
- * GET_SESSION_INFO / REFRESH_JWT_TOKEN / GET_THEME / CREATE_MODEL_STATE / IMPORT_MODEL_STATE listeners and handshake.
+ * GET_SESSION_INFO / REFRESH_JWT_TOKEN / GET_THEME / CREATE_MODEL_STATE /
+ * IMPORT_MODEL_STATE / GET_DOWNLOAD_EXPORT_FILE listeners and handshake.
  * Does not expose those methods — the agent calls them on {@link IToolsApi}.
  *
  * `cancel()` tears down listeners and the handshake. Required on React unmount
@@ -53,7 +55,7 @@ export interface IToolsApiConnector {
 /**
  * App Builder **server** factory. Registers LIST_TOOLS / EXECUTE_TOOL /
  * GET_AGENT_CONFIG / GET_SESSION_INFO / REFRESH_JWT_TOKEN / GET_THEME / CREATE_MODEL_STATE /
- * IMPORT_MODEL_STATE on an explicit agent `Window`.
+ * IMPORT_MODEL_STATE / GET_DOWNLOAD_EXPORT_FILE on an explicit agent `Window`.
  *
  * Default names: this side `"app"`, peer `"agent"`. Timeout 20s unless
  * `options.timeout` overrides.
@@ -67,6 +69,8 @@ export interface IToolsApiConnector {
  * `modelStateId`); omit / `null` / `undefined` → `getSessionInfo` replies `{}`.
  * `modelState` runs create/import. Omit → those calls reject.
  * `refreshJwtToken` is the viewer session callback. Omit → `refreshJwtToken` throws.
+ * `uploadParameterFile` downloads an https file into a file parameter. Omit → that call throws.
+ * `getDownloadExportFile` reads one download-export file. Omit → that call throws.
  * Listeners are attached before handshake starts.
  */
 export interface IToolsApiConnectorFactory {
@@ -88,5 +92,6 @@ export interface IToolsApiConnectorFactory {
 		uploadParameterFile?: (
 			input: unknown,
 		) => Promise<IUploadParameterFileResult>,
+		getDownloadExportFile?: GetDownloadExportFileHandler,
 	): Promise<IToolsApiConnector>;
 }
