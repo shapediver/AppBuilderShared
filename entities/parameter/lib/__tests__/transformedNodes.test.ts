@@ -220,6 +220,54 @@ describe("hasLocalTransformationDelta", () => {
 		).toBe(true);
 	});
 
+	it("compares the sent transformation with the committed one", () => {
+		// a tool at rest on a node that was moved before reports the
+		// committed transformation, with the same rounding in its local matrix
+		const noise = [
+			1, 0, 0.0005721750785596669, 0, -0.0005001197569072247, 1, 0, 0, 0,
+			0, 1, 0, 0, 0, 0, 1,
+		];
+		const committed = [{name: "a", transformation: translated}];
+		expect(
+			hasLocalTransformationDelta(
+				[
+					{
+						name: "a",
+						transformation: translated.map((v) => v + 1e-6),
+						localTransformations: noise,
+					},
+				],
+				committed,
+			),
+		).toBe(false);
+		// a further move of the same node is detected
+		expect(
+			hasLocalTransformationDelta(
+				[
+					{
+						name: "a",
+						transformation: identity,
+						localTransformations: translated,
+					},
+				],
+				committed,
+			),
+		).toBe(true);
+		// the committed value of another node does not count
+		expect(
+			hasLocalTransformationDelta(
+				[
+					{
+						name: "b",
+						transformation: translated,
+						localTransformations: noise,
+					},
+				],
+				committed,
+			),
+		).toBe(true);
+	});
+
 	it("treats a malformed matrix as no delta", () => {
 		expect(
 			hasLocalTransformationDelta([{localTransformations: [1, 0, 0, 1]}]),

@@ -15,12 +15,18 @@ const IDENTITY = mat4.create();
  */
 const IDENTITY_TOLERANCE = 1e-4;
 
-const isIdentity = (matrix: readonly number[]): boolean =>
+const isClose = (
+	matrix: readonly number[],
+	other: ArrayLike<number>,
+): boolean =>
 	matrix.every(
 		(value, i) =>
-			Math.abs(value - IDENTITY[i]) <=
+			Math.abs(value - other[i]) <=
 			IDENTITY_TOLERANCE * Math.max(1, Math.abs(value)),
 	);
+
+const isIdentity = (matrix: readonly number[]): boolean =>
+	isClose(matrix, IDENTITY);
 
 const isMatrix = (matrix: readonly number[] | undefined): matrix is number[] =>
 	matrix !== undefined && matrix.length === 16;
@@ -32,24 +38,32 @@ const isMatrix = (matrix: readonly number[] | undefined): matrix is number[] =>
  * identity local transformations (up to rounding errors). Only a non-identity
  * local transformation is a change made by the user.
  *
- * The transformation sent to the model must be off the identity too: the
- * viewer reports the identity for a tool at rest, while the local matrix of a
- * tool created on a slanted plane can be further off than the tolerance
- * (about 6e-4, SS-10747). Sending that identity would recompute the model,
- * which creates the tool again with the same error, endlessly.
+ * The transformation sent to the model must differ from what the model
+ * already has too: the local matrix of a tool created on a slanted plane can
+ * be further off than the tolerance (about 6e-4, SS-10747), while the tool at
+ * rest reports the transformation already committed for the node (`committed`),
+ * or the identity for a node without one. Sending that again would recompute
+ * the model, which creates the tool again with the same error, endlessly.
  */
 export const hasLocalTransformationDelta = (
-	nodes: readonly Pick<
+	nodes: readonly (Pick<
 		TransformedNode,
 		"localTransformations" | "transformation"
-	>[],
+	> & {name?: string})[],
+	committed: readonly Pick<TransformedNode, "name" | "transformation">[] = [],
 ): boolean =>
-	nodes.some(
-		(node) =>
-			isMatrix(node.localTransformations) &&
-			!isIdentity(node.localTransformations) &&
-			!(isMatrix(node.transformation) && isIdentity(node.transformation)),
-	);
+	nodes.some((node) => {
+		if (
+			!isMatrix(node.localTransformations) ||
+			isIdentity(node.localTransformations)
+		)
+			return false;
+		if (!isMatrix(node.transformation)) return true;
+		const atRest = committed.find((c) => c.name === node.name);
+		return isMatrix(atRest?.transformation)
+			? !isClose(node.transformation, atRest.transformation)
+			: !isIdentity(node.transformation);
+	});
 
 /**
  * Whether the selected object was moved by a handle.
@@ -65,9 +79,11 @@ export const hasSelectedLocalTransformationDelta = (
 		"name" | "localTransformations" | "transformation"
 	>[],
 	selectedNames: readonly string[],
+	committed: readonly Pick<TransformedNode, "name" | "transformation">[] = [],
 ): boolean =>
 	hasLocalTransformationDelta(
 		nodes.filter((node) => selectedNames.includes(node.name)),
+		committed,
 	);
 
 /**
