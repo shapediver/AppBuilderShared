@@ -22,21 +22,33 @@ const isIdentity = (matrix: readonly number[]): boolean =>
 			IDENTITY_TOLERANCE * Math.max(1, Math.abs(value)),
 	);
 
+const isMatrix = (matrix: readonly number[] | undefined): matrix is number[] =>
+	matrix !== undefined && matrix.length === 16;
+
 /**
  * Whether a handle of the transformation tool was moved.
  *
  * The transformation tools emit a matrix change when they are created, with
  * identity local transformations (up to rounding errors). Only a non-identity
  * local transformation is a change made by the user.
+ *
+ * The transformation sent to the model must be off the identity too: the
+ * viewer reports the identity for a tool at rest, while the local matrix of a
+ * tool created on a slanted plane can be further off than the tolerance
+ * (about 6e-4, SS-10747). Sending that identity would recompute the model,
+ * which creates the tool again with the same error, endlessly.
  */
 export const hasLocalTransformationDelta = (
-	nodes: readonly Pick<TransformedNode, "localTransformations">[],
+	nodes: readonly Pick<
+		TransformedNode,
+		"localTransformations" | "transformation"
+	>[],
 ): boolean =>
 	nodes.some(
 		(node) =>
-			node.localTransformations !== undefined &&
-			node.localTransformations.length === 16 &&
-			!isIdentity(node.localTransformations),
+			isMatrix(node.localTransformations) &&
+			!isIdentity(node.localTransformations) &&
+			!(isMatrix(node.transformation) && isIdentity(node.transformation)),
 	);
 
 /**
@@ -48,7 +60,10 @@ export const hasLocalTransformationDelta = (
  * schedule another update.
  */
 export const hasSelectedLocalTransformationDelta = (
-	nodes: readonly Pick<TransformedNode, "name" | "localTransformations">[],
+	nodes: readonly Pick<
+		TransformedNode,
+		"name" | "localTransformations" | "transformation"
+	>[],
 	selectedNames: readonly string[],
 ): boolean =>
 	hasLocalTransformationDelta(
