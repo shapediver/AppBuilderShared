@@ -102,3 +102,13 @@ export const AGENT_TOOL_META: Record<InScopeGenericToolName, AgentToolMeta> = {
 		annotations: {readOnlyHint: true},
 	},
 };
+
+/**
+ * Appended to `set_parameter_values` only when `listTools` is called with
+ * `{supportsThreadFileUrl: true}`. Other hosts keep {@link AGENT_TOOL_META}.
+ */
+export const SET_PARAMETER_VALUES_THREAD_FILE_NOTE =
+	"A String parameter also accepts value {threadFile: absolutePath} for a file in the current thread. " +
+	"The stored value is an https URL created for that file on this call and valid for 3600 seconds. " +
+	"A plain string is stored as itself, including when it looks like a path. " +
+	'File parameters still take a file id or "".';

@@ -13,13 +13,15 @@ export const selectionValueSchema = z.object({
 	names: z.array(z.string()),
 });
 
-export const parameterValueSchema = z.union([
+export const parameterValueSchemaOptions = [
 	z.string(),
 	z.number(),
 	z.boolean(),
 	colorValueSchema,
 	selectionValueSchema,
-]);
+] as const;
+
+export const parameterValueSchema = z.union(parameterValueSchemaOptions);
 
 /**
  * Settings of a selection parameter: the subset of the definition's

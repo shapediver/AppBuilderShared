@@ -81,6 +81,42 @@ export const MESSAGE_TYPE_IMPORT_MODEL_STATE = "IMPORT_MODEL_STATE";
 export const MESSAGE_TYPE_UPLOAD_PARAMETER_FILE = "UPLOAD_PARAMETER_FILE";
 
 /**
+ * CrossWindow reverse call: App Builder asks the agent window for an https
+ * download URL while `EXECUTE_TOOL` for that `callId` is still in flight.
+ * Payload is {@link IResolveThreadFileUrlData}. Reply is
+ * {@link IResolveThreadFileUrlResult}.
+ */
+export const MESSAGE_TYPE_RESOLVE_THREAD_FILE_URL =
+	"RESOLVE_THREAD_FILE_URL";
+
+/** Resolves an absolute thread path to an https download URL. No lifetime argument. */
+export type ThreadFileUrlResolver = (path: string) => Promise<string>;
+
+export interface IListToolsOptions {
+	/** `true` when this agent can answer {@link MESSAGE_TYPE_RESOLVE_THREAD_FILE_URL}. */
+	supportsThreadFileUrl?: boolean;
+}
+
+export interface IExecuteToolOptions {
+	resolveThreadFileUrl?: ThreadFileUrlResolver;
+}
+
+export interface IResolveThreadFileUrlData {
+	callId: string;
+	path: string;
+}
+
+export interface IResolveThreadFileUrlResult {
+	url: string;
+}
+
+export type AgentToolExecutionContext = {
+	resolveThreadFileUrl?: ThreadFileUrlResolver;
+	/** Overlaps WebMCP execute options `{signal}` so that object is assignable here. */
+	signal?: AbortSignal;
+};
+
+/**
  * CrossWindow handshake name for ToolsApi (same role as ECommerce's ready handshake).
  * Listeners for LIST_TOOLS / EXECUTE_TOOL / GET_AGENT_CONFIG / GET_SESSION_INFO /
  * REFRESH_JWT_TOKEN / GET_THEME / CREATE_MODEL_STATE / IMPORT_MODEL_STATE must be registered **before** this runs,
@@ -111,10 +147,14 @@ export interface IListToolsReply {
 	tools: IListToolsTool[];
 }
 
-/** Body of EXECUTE_TOOL. `name` is a resolved generic or specific tool name (snake_case). */
+/**
+ * Body of EXECUTE_TOOL. `name` is a resolved generic or specific tool name (snake_case).
+ * `callId` is set by {@link IToolsApi.execute} when the caller passes a thread-file resolver.
+ */
 export interface IExecuteToolData {
 	name: string;
 	input: unknown;
+	callId?: string;
 }
 
 /**
@@ -268,8 +308,11 @@ export interface IUploadParameterFileResult {
  */
 export interface IToolsApi {
 	readonly peerIsReady: Promise<ICrossWindowPeerInfo>;
-	listTools(): Promise<IListToolsReply>;
-	execute(data: IExecuteToolData): Promise<unknown>;
+	listTools(options?: IListToolsOptions): Promise<IListToolsReply>;
+	execute(
+		data: IExecuteToolData,
+		options?: IExecuteToolOptions,
+	): Promise<unknown>;
 	getAgentConfig(): Promise<IAgentConfigReply | null>;
 	getSessionInfo(): Promise<IAgentSessionInfo>;
 	/**

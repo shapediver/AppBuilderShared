@@ -7,7 +7,11 @@ import {
 import {CrossWindowApiFactory} from "@AppBuilderLib/shared/lib/crosswindowapi/crosswindowapi";
 import {
 	IExecuteToolData,
+	IExecuteToolOptions,
+	IListToolsOptions,
 	IListToolsReply,
+	IResolveThreadFileUrlData,
+	IResolveThreadFileUrlResult,
 	IToolsApi,
 	IToolsApiFactory,
 	MESSAGE_TYPE_CREATE_MODEL_STATE,
@@ -18,6 +22,7 @@ import {
 	MESSAGE_TYPE_IMPORT_MODEL_STATE,
 	MESSAGE_TYPE_LIST_TOOLS,
 	MESSAGE_TYPE_REFRESH_JWT_TOKEN,
+	MESSAGE_TYPE_RESOLVE_THREAD_FILE_URL,
 	MESSAGE_TYPE_THEME_UPDATED,
 	MESSAGE_TYPE_TOOLS_API_HANDSHAKE,
 	MESSAGE_TYPE_UPLOAD_PARAMETER_FILE,
@@ -34,6 +39,7 @@ import {
 	type IToolsApiImportModelStateResult,
 	type IUploadParameterFileData,
 	type IUploadParameterFileResult,
+	type ThreadFileUrlResolver,
 } from "../config/toolsApi";
 
 function withDefaultTimeout(
@@ -43,6 +49,18 @@ function withDefaultTimeout(
 		timeout: TOOLS_API_TIMEOUT_MS,
 		...options,
 	};
+}
+
+function threadFileResolveRequest(
+	data: unknown,
+): IResolveThreadFileUrlData | undefined {
+	if (typeof data !== "object" || data === null) return undefined;
+	if (!("callId" in data) || !("path" in data)) return undefined;
+	if (typeof data.callId !== "string" || typeof data.path !== "string") {
+		return undefined;
+	}
+	if (data.callId === "" || data.path === "") return undefined;
+	return {callId: data.callId, path: data.path};
 }
 
 /**
@@ -59,6 +77,7 @@ export class ToolsApi implements IToolsApi {
 	#timeout?: number;
 	#themeListeners = new Set<() => void>();
 	#themeUpdatedPending = false;
+	#threadFileResolvers = new Map<string, ThreadFileUrlResolver>();
 	peerIsReady: Promise<ICrossWindowPeerInfo>;
 
 	constructor(
@@ -67,6 +86,10 @@ export class ToolsApi implements IToolsApi {
 	) {
 		this.#crossWindowApi = crossWindowApi;
 		this.#timeout = options?.timeout;
+		this.#crossWindowApi.on(
+			MESSAGE_TYPE_RESOLVE_THREAD_FILE_URL,
+			async (data: unknown) => this.#resolveThreadFileUrl(data),
+		);
 		this.#crossWindowApi.on(MESSAGE_TYPE_THEME_UPDATED, async () => {
 			this.#notifyThemeUpdated();
 		});
@@ -103,11 +126,11 @@ export class ToolsApi implements IToolsApi {
 	}
 
 	/** Ask App Builder for the resolved generic tools (name, description, JSON Schema). */
-	async listTools(): Promise<IListToolsReply> {
+	async listTools(options?: IListToolsOptions): Promise<IListToolsReply> {
 		await this.peerIsReady;
 		return this.#crossWindowApi.send(
 			MESSAGE_TYPE_LIST_TOOLS,
-			undefined,
+			options,
 			this.#timeout,
 		);
 	}
@@ -116,14 +139,50 @@ export class ToolsApi implements IToolsApi {
 	 * Run one tool in App Builder. `data.name` must match a listed tool.
 	 * Reply is handler JSON; unknown / malformed names return
 	 * `{ success: false, message: 'Tool "…" does not exist.' }` instead of throwing.
+	 * A `resolveThreadFileUrl` callback is registered under a new `callId` for
+	 * this call only, and removed when the call finishes.
 	 */
-	async execute(data: IExecuteToolData): Promise<unknown> {
+	async execute(
+		data: IExecuteToolData,
+		options?: IExecuteToolOptions,
+	): Promise<unknown> {
 		await this.peerIsReady;
-		return this.#crossWindowApi.send(
-			MESSAGE_TYPE_EXECUTE_TOOL,
-			data,
-			this.#timeout,
-		);
+		const resolver = options?.resolveThreadFileUrl;
+		if (!resolver) {
+			return this.#crossWindowApi.send(
+				MESSAGE_TYPE_EXECUTE_TOOL,
+				{name: data.name, input: data.input},
+				this.#timeout,
+			);
+		}
+		const callId = globalThis.crypto.randomUUID();
+		this.#threadFileResolvers.set(callId, resolver);
+		try {
+			return await this.#crossWindowApi.send(
+				MESSAGE_TYPE_EXECUTE_TOOL,
+				{name: data.name, input: data.input, callId},
+				this.#timeout,
+			);
+		} finally {
+			this.#threadFileResolvers.delete(callId);
+		}
+	}
+
+	async #resolveThreadFileUrl(data: unknown): Promise<IResolveThreadFileUrlResult> {
+		const request = threadFileResolveRequest(data);
+		const resolver = request
+			? this.#threadFileResolvers.get(request.callId)
+			: undefined;
+		if (!request || !resolver) {
+			throw new Error(
+				"Thread file URL resolution is not available for this tool call.",
+			);
+		}
+		const url = await resolver(request.path);
+		if (typeof url !== "string" || url === "") {
+			throw new Error("Thread file URL resolution did not return a URL.");
+		}
+		return {url};
 	}
 
 	/**

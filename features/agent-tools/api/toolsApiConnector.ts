@@ -21,14 +21,19 @@ import {
 	MESSAGE_TYPE_THEME_UPDATED,
 	MESSAGE_TYPE_TOOLS_API_HANDSHAKE,
 	MESSAGE_TYPE_UPLOAD_PARAMETER_FILE,
+	MESSAGE_TYPE_RESOLVE_THREAD_FILE_URL,
 	TOOLS_API_NAME_AGENT,
 	TOOLS_API_NAME_APP,
 	TOOLS_API_TIMEOUT_MS,
 	agentConfigReplyFrom,
 	agentSessionInfoFrom,
+	type AgentToolExecutionContext,
 	type IAgentConfigReply,
 	type IAgentSessionInfo,
 	type IExecuteToolData,
+	type IListToolsOptions,
+	type IResolveThreadFileUrlData,
+	type IResolveThreadFileUrlResult,
 	type IToolsApiCreateModelStateData,
 	type IToolsApiImportModelStateData,
 	type IUploadParameterFileResult,
@@ -55,6 +60,13 @@ function withDefaultTimeout(
 	};
 }
 
+function listToolsOptions(data: unknown): IListToolsOptions | undefined {
+	if (typeof data !== "object" || data === null) return undefined;
+	if (!("supportsThreadFileUrl" in data)) return undefined;
+	if (data.supportsThreadFileUrl !== true) return undefined;
+	return {supportsThreadFileUrl: true};
+}
+
 /**
  * App Builder server. Registers LIST_TOOLS, EXECUTE_TOOL, GET_AGENT_CONFIG,
  * GET_SESSION_INFO, REFRESH_JWT_TOKEN, GET_THEME, CREATE_MODEL_STATE, and IMPORT_MODEL_STATE **before**
@@ -76,6 +88,7 @@ export class ToolsApiConnector implements IToolsApiConnector {
 	#listenerCancels: ICrossWindowCancelable[] = [];
 	#unsubscribeTheme: () => void = () => undefined;
 	#crossWindowApi: ICrossWindowApi;
+	#timeout?: number;
 	peerIsReady: Promise<ICrossWindowPeerInfo>;
 
 	constructor(
@@ -96,11 +109,13 @@ export class ToolsApiConnector implements IToolsApiConnector {
 		) => Promise<IUploadParameterFileResult>,
 	) {
 		this.#crossWindowApi = crossWindowApi;
+		this.#timeout = options?.timeout;
 		this.#listenerCancels.push(
-			crossWindowApi.on(MESSAGE_TYPE_LIST_TOOLS, async () =>
+			crossWindowApi.on(MESSAGE_TYPE_LIST_TOOLS, async (data: unknown) =>
 				listToolsFromResolved(
 					resolvedGenericTools,
 					resolvedSpecificTools,
+					listToolsOptions(data),
 				),
 			),
 		);
@@ -118,6 +133,7 @@ export class ToolsApiConnector implements IToolsApiConnector {
 						resolvedGenericTools,
 						toolHandlers,
 						resolvedSpecificTools,
+						this.#threadFileContext(request.callId),
 					);
 				},
 			),
@@ -207,6 +223,31 @@ export class ToolsApiConnector implements IToolsApiConnector {
 					.catch(() => undefined);
 			},
 		);
+	}
+
+	#threadFileContext(
+		callId: string | undefined,
+	): AgentToolExecutionContext | undefined {
+		if (callId === undefined) return undefined;
+		return {
+			resolveThreadFileUrl: (path: string) =>
+				this.#askThreadFileUrl(callId, path),
+		};
+	}
+
+	async #askThreadFileUrl(callId: string, path: string): Promise<string> {
+		const reply = await this.#crossWindowApi.send<
+			IResolveThreadFileUrlData,
+			IResolveThreadFileUrlResult
+		>(
+			MESSAGE_TYPE_RESOLVE_THREAD_FILE_URL,
+			{callId, path},
+			this.#timeout,
+		);
+		if (!reply || typeof reply.url !== "string" || reply.url === "") {
+			throw new Error("Thread file URL resolution did not return a URL.");
+		}
+		return reply.url;
 	}
 
 	/** Drop tool and model-state listeners and cancel an in-flight handshake. */

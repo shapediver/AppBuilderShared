@@ -28,6 +28,7 @@ import {
 	MESSAGE_TYPE_GET_THEME,
 	MESSAGE_TYPE_IMPORT_MODEL_STATE,
 	MESSAGE_TYPE_LIST_TOOLS,
+	MESSAGE_TYPE_RESOLVE_THREAD_FILE_URL,
 	TOOLS_API_NAME_AGENT,
 	TOOLS_API_NAME_APP,
 } from "../config/toolsApi";
@@ -1321,6 +1322,134 @@ describe("uploadParameterFile over ToolsApi", () => {
 			value: undefined,
 			done: true,
 		});
+		connector.cancel();
+	});
+});
+
+describe("thread file URLs over ToolsApi", () => {
+	function toolNamed(
+		reply: {tools: {name: string; description: string; inputSchema: unknown}[]},
+		name: string,
+	) {
+		const tool = reply.tools.find((item) => item.name === name);
+		if (!tool) throw new Error(`missing ${name}`);
+		return tool;
+	}
+
+	it("omits threadFile unless listTools opts in", async () => {
+		const mock = createMockCrossWindowApi();
+		const connector = new ToolsApiConnector(
+			resolveToolset(undefined),
+			stubHandlers(),
+			mock,
+		);
+		const client = new ToolsApi(mock);
+		await Promise.all([connector.peerIsReady, client.peerIsReady]);
+
+		const plain = toolNamed(await client.listTools(), "set_parameter_values");
+		const declined = toolNamed(
+			await client.listTools({supportsThreadFileUrl: false}),
+			"set_parameter_values",
+		);
+		const opted = toolNamed(
+			await client.listTools({supportsThreadFileUrl: true}),
+			"set_parameter_values",
+		);
+
+		expect(JSON.stringify(plain.inputSchema)).not.toContain("threadFile");
+		expect(plain.description).not.toContain("threadFile");
+		expect(JSON.stringify(declined.inputSchema)).not.toContain("threadFile");
+		expect(JSON.stringify(opted.inputSchema)).toContain('"threadFile"');
+		expect(opted.description).toContain("{threadFile:");
+		expect(toolNamed(await client.listTools(), "get_screenshot")).toEqual(
+			toolNamed(
+				await client.listTools({supportsThreadFileUrl: true}),
+				"get_screenshot",
+			),
+		);
+		connector.cancel();
+	});
+
+	it("asks back for the URL during execute and drops the callId afterwards", async () => {
+		const mock = createMockCrossWindowApi();
+		const send = mock.send.bind(mock);
+		const asked: {callId: string; path: string}[] = [];
+		let executeBody: unknown;
+		mock.send = async (type, data, timeout) => {
+			if (
+				type === MESSAGE_TYPE_RESOLVE_THREAD_FILE_URL &&
+				data &&
+				typeof data === "object" &&
+				"callId" in data &&
+				"path" in data &&
+				typeof data.callId === "string" &&
+				typeof data.path === "string"
+			) {
+				asked.push({callId: data.callId, path: data.path});
+			}
+			if (type === MESSAGE_TYPE_EXECUTE_TOOL) {
+				executeBody = data;
+			}
+			return send(type, data, timeout);
+		};
+		const connector = new ToolsApiConnector(
+			resolveToolset(undefined),
+			stubHandlers({
+				set_parameter_values: async (_input, context) => {
+					const url = await context?.resolveThreadFileUrl?.(
+						"/outputs/render.png",
+					);
+					if (url !== "https://files.example/outputs/render.png") {
+						throw new Error(`unexpected url ${String(url)}`);
+					}
+					return {url};
+				},
+			}),
+			mock,
+		);
+		const client = new ToolsApi(mock);
+		await Promise.all([connector.peerIsReady, client.peerIsReady]);
+		const input = {
+			updates: [
+				{
+					name: "ImageUrl",
+					value: {threadFile: "/outputs/render.png"},
+				},
+			],
+		};
+
+		const result = await client.execute(
+			{name: "set_parameter_values", input},
+			{
+				resolveThreadFileUrl: async (path) =>
+					`https://files.example${path}`,
+			},
+		);
+
+		expect(result).toEqual({
+			url: "https://files.example/outputs/render.png",
+		});
+		expect(asked).toEqual([
+			{
+				callId: expect.any(String),
+				path: "/outputs/render.png",
+			},
+		]);
+		const callId = asked[0]?.callId ?? "";
+		expect(callId).not.toBe("");
+		expect(executeBody).toEqual({
+			name: "set_parameter_values",
+			input,
+			callId,
+		});
+		await expect(
+			mock.send(MESSAGE_TYPE_RESOLVE_THREAD_FILE_URL, {
+				callId,
+				path: "/outputs/render.png",
+			}),
+		).rejects.toThrow(
+			"Thread file URL resolution is not available for this tool call.",
+		);
 		connector.cancel();
 	});
 });

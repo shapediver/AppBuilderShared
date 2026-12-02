@@ -35,4 +35,28 @@ describe("parseExecuteToolData", () => {
 			input: undefined,
 		});
 	});
+
+	it("keeps a non-empty callId and drops a blank one", () => {
+		expect(
+			parseExecuteToolData({
+				name: "set_parameter_values",
+				input: {},
+				callId: "call-1",
+			}),
+		).toEqual({
+			name: "set_parameter_values",
+			input: {},
+			callId: "call-1",
+		});
+		expect(
+			parseExecuteToolData({
+				name: "set_parameter_values",
+				input: {},
+				callId: "",
+			}),
+		).toEqual({
+			name: "set_parameter_values",
+			input: {},
+		});
+	});
 });

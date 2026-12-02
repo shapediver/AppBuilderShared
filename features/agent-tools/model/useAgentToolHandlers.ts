@@ -137,8 +137,8 @@ export function useAgentToolHandlers(args: {
 					),
 					depsRef.current,
 				),
-			[GenericToolName.SetParameterValues]: (input) =>
-				handleSetParameterValues(input, depsRef.current),
+			[GenericToolName.SetParameterValues]: (input, context) =>
+				handleSetParameterValues(input, depsRef.current, context),
 			[GenericToolName.ListActionControls]: (input) =>
 				handleListActionControls(
 					input,

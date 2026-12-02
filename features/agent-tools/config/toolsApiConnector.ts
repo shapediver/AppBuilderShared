@@ -6,6 +6,7 @@ import type {InScopeGenericToolName} from "./inScopeGenericTools";
 import type {ExecutableSpecificTool} from "./resolveSpecificTools";
 import type {ResolvedGenericTool} from "./resolveToolset";
 import type {
+	AgentToolExecutionContext,
 	IAgentConfigReply,
 	IAgentSessionInfo,
 	IToolsApiCreateModelStateData,
@@ -21,7 +22,7 @@ import type {
  */
 export type IToolsApiHandlerMap = Record<
 	InScopeGenericToolName,
-	(input: unknown) => Promise<unknown>
+	(input: unknown, context?: AgentToolExecutionContext) => Promise<unknown>
 >;
 
 /**

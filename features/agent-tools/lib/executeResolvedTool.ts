@@ -1,5 +1,6 @@
 import type {ExecutableSpecificTool} from "../config/resolveSpecificTools";
 import type {ResolvedGenericTool} from "../config/resolveToolset";
+import type {AgentToolExecutionContext} from "../config/toolsApi";
 import type {IToolsApiHandlerMap} from "../config/toolsApiConnector";
 
 export function unknownToolResult(name: string): {
@@ -25,6 +26,7 @@ export async function executeResolvedTool(
 	resolvedGenericTools: ResolvedGenericTool[],
 	toolHandlers: IToolsApiHandlerMap,
 	resolvedSpecificTools: ExecutableSpecificTool[] = [],
+	executionContext?: AgentToolExecutionContext,
 ): Promise<unknown> {
 	const tool = resolvedGenericTools.find(
 		(resolvedTool) => resolvedTool.name === name,
@@ -46,6 +48,9 @@ export async function executeResolvedTool(
 		}
 	}
 	try {
+		if (executionContext) {
+			return await toolHandlers[tool.name](input, executionContext);
+		}
 		return await toolHandlers[tool.name](input);
 	} catch (error) {
 		return {
