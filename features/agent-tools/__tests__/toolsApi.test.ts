@@ -21,9 +21,11 @@ import {IN_SCOPE_GENERIC_TOOL_NAMES} from "../config/inScopeGenericTools";
 import type {ExecutableSpecificTool} from "../config/resolveSpecificTools";
 import {resolveToolset} from "../config/resolveToolset";
 import {
+	GET_DOWNLOAD_EXPORT_FILE_TIMEOUT_MS,
 	MESSAGE_TYPE_CREATE_MODEL_STATE,
 	MESSAGE_TYPE_EXECUTE_TOOL,
 	MESSAGE_TYPE_GET_AGENT_CONFIG,
+	MESSAGE_TYPE_GET_DOWNLOAD_EXPORT_FILE,
 	MESSAGE_TYPE_GET_SESSION_INFO,
 	MESSAGE_TYPE_GET_THEME,
 	MESSAGE_TYPE_IMPORT_MODEL_STATE,
@@ -64,6 +66,8 @@ function stubHandlers(
 		get_camera: unused,
 		get_screenshot: unused,
 		get_output: unused,
+		list_export_definitions: unused,
+		request_export: unused,
 		...overrides,
 	};
 }
@@ -109,6 +113,173 @@ describe("listToolsFromResolved", () => {
 			"set_length",
 		]);
 		expect(tools[1]?.inputSchema).toEqual({type: "object"});
+	});
+
+	it("LIST_TOOLS includes both export tools with defaults and neither when genericTools is empty", async () => {
+		const listedNames = async (
+			agent: Parameters<typeof resolveToolset>[0] | "defaults",
+		) => {
+			const mock = createMockCrossWindowApi();
+			const resolved =
+				agent === "defaults"
+					? resolveToolset(undefined)
+					: resolveToolset(agent);
+			const connector = new ToolsApiConnector(
+				resolved,
+				stubHandlers(),
+				mock,
+			);
+			const client = new ToolsApi(mock);
+			await Promise.all([connector.peerIsReady, client.peerIsReady]);
+			const {tools} = await client.listTools();
+			connector.cancel();
+			return tools.map((tool) => tool.name);
+		};
+
+		const defaults = await listedNames("defaults");
+		expect(defaults).toEqual(
+			expect.arrayContaining([
+				"list_export_definitions",
+				"request_export",
+			]),
+		);
+		expect(defaults).not.toContain("getDownloadExportFile");
+
+		const empty = await listedNames({
+			id: "a",
+			name: "A",
+			message: "hi",
+			useGenericToolDefaults: false,
+			genericTools: [],
+		});
+		expect(empty).not.toContain("list_export_definitions");
+		expect(empty).not.toContain("request_export");
+		expect(empty).not.toContain("getDownloadExportFile");
+	});
+});
+
+describe("getDownloadExportFile on an empty resolved set", () => {
+	it("does not list the file method", async () => {
+		const mock = createMockCrossWindowApi();
+		const connector = new ToolsApiConnector([], stubHandlers(), mock);
+		const client = new ToolsApi(mock);
+		await Promise.all([connector.peerIsReady, client.peerIsReady]);
+		const {tools} = await client.listTools();
+		expect(tools).toEqual([]);
+		connector.cancel();
+	});
+
+	it("calls the callback and returns the file object", async () => {
+		const getDownloadExportFile = jest.fn(async () => ({
+			filename: "Drawings.stl",
+			contents: "AQID",
+			contentType: "model/stl",
+		}));
+		const mock = createMockCrossWindowApi();
+		const sent: Array<{type: string; data: unknown; timeout?: number}> = [];
+		const inner = mock.send.bind(mock);
+		mock.send = (async (type: string, data: unknown, timeout?: number) => {
+			sent.push({type, data, timeout});
+			return inner(type, data, timeout);
+		}) as ICrossWindowApi["send"];
+		const connector = new ToolsApiConnector(
+			[],
+			stubHandlers(),
+			mock,
+			undefined,
+			undefined,
+			undefined,
+			[],
+			undefined,
+			undefined,
+			undefined,
+			undefined,
+			undefined,
+			undefined,
+			getDownloadExportFile,
+		);
+		const client = new ToolsApi(mock);
+		await Promise.all([connector.peerIsReady, client.peerIsReady]);
+		const fileInput = {name: "Drawings", index: 0, version: "v1"};
+		await expect(client.getDownloadExportFile(fileInput)).resolves.toEqual({
+			filename: "Drawings.stl",
+			contents: "AQID",
+			contentType: "model/stl",
+		});
+		expect(getDownloadExportFile).toHaveBeenCalledWith(fileInput);
+		expect(sent).toContainEqual({
+			type: MESSAGE_TYPE_GET_DOWNLOAD_EXPORT_FILE,
+			data: fileInput,
+			timeout: GET_DOWNLOAD_EXPORT_FILE_TIMEOUT_MS,
+		});
+		connector.cancel();
+	});
+
+	it("rejects when the callback is missing", async () => {
+		const mock = createMockCrossWindowApi();
+		const connector = new ToolsApiConnector([], stubHandlers(), mock);
+		const client = new ToolsApi(mock);
+		await Promise.all([connector.peerIsReady, client.peerIsReady]);
+		await expect(
+			client.getDownloadExportFile({
+				name: "Drawings",
+				index: 0,
+				version: "v1",
+			}),
+		).rejects.toThrow("Download export file is not available.");
+		connector.cancel();
+	});
+
+	it("rejects when the file handler throws", async () => {
+		const getDownloadExportFile = jest.fn(async () => {
+			throw new Error("Export file is 10 bytes, above the maximum of 4.");
+		});
+		const mock = createMockCrossWindowApi();
+		const connector = new ToolsApiConnector(
+			[],
+			stubHandlers(),
+			mock,
+			undefined,
+			undefined,
+			undefined,
+			[],
+			undefined,
+			undefined,
+			undefined,
+			undefined,
+			undefined,
+			undefined,
+			getDownloadExportFile,
+		);
+		const client = new ToolsApi(mock);
+		await Promise.all([connector.peerIsReady, client.peerIsReady]);
+		await expect(
+			client.getDownloadExportFile({
+				name: "Drawings",
+				index: 0,
+				version: "v1",
+			}),
+		).rejects.toThrow("Export file is 10 bytes, above the maximum of 4.");
+		expect(getDownloadExportFile).toHaveBeenCalledWith({
+			name: "Drawings",
+			index: 0,
+			version: "v1",
+		});
+		connector.cancel();
+	});
+
+	it('execute of an unknown name is still Tool "nope" does not exist', async () => {
+		const mock = createMockCrossWindowApi();
+		const connector = new ToolsApiConnector([], stubHandlers(), mock);
+		const client = new ToolsApi(mock);
+		await Promise.all([connector.peerIsReady, client.peerIsReady]);
+		await expect(
+			client.execute({name: "nope", input: {}}),
+		).resolves.toEqual({
+			success: false,
+			message: 'Tool "nope" does not exist.',
+		});
+		connector.cancel();
 	});
 });
 
@@ -283,6 +454,7 @@ describe("ToolsApi over mock ICrossWindowApi", () => {
 		await Promise.all([connector.peerIsReady, client.peerIsReady]);
 		const {tools} = await client.listTools();
 		expect(tools.map((t) => t.name)).toEqual(["get_screenshot"]);
+		expect(tools.map((t) => t.name)).not.toContain("ask_user_question");
 		connector.cancel();
 	});
 

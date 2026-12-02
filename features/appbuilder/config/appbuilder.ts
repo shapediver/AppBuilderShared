@@ -493,6 +493,22 @@ export interface IAppBuilderExportRef {
 }
 
 /**
+ * Content of the "AppBuilder" data output when the Grasshopper plugin delivers
+ * the App Builder JSON through a hidden export instead, because the JSON
+ * exceeds the size limit of data outputs (SS-10272).
+ * App Builder requests that export with the session's current parameter values
+ * and handles the downloaded JSON like JSON read from the output.
+ */
+export interface IAppBuilderDataExportRef {
+	/** Always "exportRef". */
+	type: "exportRef";
+	/** Export to request. `name` is matched like {@link IAppBuilderExportRef.name}, against the id, name or displayname of the session's exports. */
+	export: Pick<IAppBuilderExportRef, "name">;
+	/** Size of the JSON in bytes. For diagnostics only. */
+	size: number;
+}
+
+/**
  * Neutral node-level fields shared by widgets, tabs, containers, controls,
  * and toolbar items. Future node-level properties (for example style,
  * SS-9919) belong here, not inside widget `props`.

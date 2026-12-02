@@ -36,6 +36,7 @@ import type {
 	IAppBuilderActionSlots,
 	IAppBuilderParameterControlActionSlots,
 } from "../config/appbuilderActionSlots";
+import {isAppBuilderDataExport} from "../model/appBuilderDataExports";
 import {AppBuilderActionSlotRunner} from "./AppBuilderActionSlotRunner";
 
 const SESSION_ID_KEYS = ["sessionId", "session"] as const;
@@ -107,6 +108,8 @@ function listenExportRequest(
 		if (taskEvent.type !== TASK_TYPE.EXPORT_REQUEST) return;
 		const sessionId = getTaskSessionId(taskEvent);
 		const identity = getTaskExportIdentity(taskEvent);
+		// requests that load the App Builder JSON are internal
+		if (isAppBuilderDataExport(sessionId, identity)) return;
 		for (const item of items) {
 			if (
 				shouldRunExportSlot(item.slot, sessionId, identity, namespace)

@@ -103,6 +103,8 @@ function createDeps(
 		getScreenshot: async () => undefined,
 		getAvailableNodes: jest.fn(() => SELECTABLE),
 		getOutputByName: () => undefined,
+		getExportByName: () => undefined,
+		listExports: () => [],
 		...overrides,
 	};
 }

@@ -6,6 +6,7 @@ import type {IAppBuilder} from "@AppBuilderLib/features/appbuilder/config/appbui
 import {
 	GenericToolName,
 	type GenericToolSettings,
+	type ListExportDefinitionsToolSettings,
 } from "@AppBuilderLib/features/appbuilder/config/appbuilderagent";
 import {useShapeDiverStoreToolbars} from "@AppBuilderLib/features/appbuilder/model/useShapeDiverStoreToolbars";
 import {useCallback, useContext, useMemo, useRef} from "react";
@@ -20,12 +21,20 @@ import type {
 	ResolvedSpecificTool,
 } from "../config/resolveSpecificTools";
 import type {ResolvedGenericTool} from "../config/resolveToolset";
-import type {IUploadParameterFileResult} from "../config/toolsApi";
+import type {
+	IToolsApiGetDownloadExportFileResult,
+	IUploadParameterFileResult,
+} from "../config/toolsApi";
 import type {IToolsApiHandlerMap} from "../config/toolsApiConnector";
 import {uploadParameterFile as runUploadParameterFile} from "../lib/uploadParameterFile";
 import type {AgentToolsDeps} from "./agentToolsDeps";
 import {buildAgentToolsDeps} from "./buildAgentToolsDeps";
 import {collectFilteredParameters} from "./collectFilteredParameters";
+import {
+	handleGetDownloadExportFile,
+	handleListExportDefinitions,
+	handleRequestExport,
+} from "./downloadExportTools";
 import {handleGetCamera} from "./handlers/getCamera";
 import {handleGetOutput} from "./handlers/getOutput";
 import {handleGetParameterValues} from "./handlers/getParameterValues";
@@ -52,6 +61,30 @@ function settingsForTool<N extends InScopeGenericToolName>(
 }
 
 /**
+ * Resolved `list_export_definitions` settings.
+ * Absent from the resolved set is `undefined`, not the `{name}` default.
+ * A present tool whose settings are only `{name}` still returns those settings,
+ * and the handler then applies the default download filter.
+ */
+function listExportDefinitionsSettings(
+	resolvedGenericTools: ResolvedGenericTool[],
+): ListExportDefinitionsToolSettings | undefined {
+	const found = resolvedGenericTools.find(
+		(tool) => tool.name === GenericToolName.ListExportDefinitions,
+	);
+	if (
+		found &&
+		isGenericToolSettingsFor(
+			found.settings,
+			GenericToolName.ListExportDefinitions,
+		)
+	) {
+		return found.settings;
+	}
+	return undefined;
+}
+
+/**
  * Builds the live handler map for in-scope generic tools (parameters, actions,
  * camera, screenshot, output). Map identity is stable (`useMemo` []); deps are
  * read from a ref so WebMCP and ToolsApi can share one object.
@@ -67,6 +100,9 @@ export function useAgentToolHandlers(args: {
 }): {
 	toolHandlers: AgentToolHandlerMap;
 	resolvedSpecificTools: ExecutableSpecificTool[];
+	getDownloadExportFile: (
+		input: unknown,
+	) => Promise<IToolsApiGetDownloadExportFileResult>;
 	uploadParameterFile: (
 		input: unknown,
 	) => Promise<IUploadParameterFileResult>;
@@ -166,7 +202,35 @@ export function useAgentToolHandlers(args: {
 				handleGetScreenshot(input, depsRef.current),
 			[GenericToolName.GetOutput]: (input) =>
 				handleGetOutput(input, depsRef.current),
+			[GenericToolName.ListExportDefinitions]: (input) =>
+				handleListExportDefinitions(
+					input,
+					settingsForTool(
+						resolvedGenericToolsRef.current,
+						GenericToolName.ListExportDefinitions,
+					),
+					depsRef.current,
+				),
+			[GenericToolName.RequestExport]: (input) =>
+				handleRequestExport(
+					input,
+					// Sharing ListExportDefinitions settings is intentional.
+					listExportDefinitionsSettings(
+						resolvedGenericToolsRef.current,
+					),
+					depsRef.current,
+				),
 		}),
+		[],
+	);
+
+	const getDownloadExportFile = useMemo(
+		() => (input: unknown) =>
+			handleGetDownloadExportFile(
+				input,
+				listExportDefinitionsSettings(resolvedGenericToolsRef.current),
+				depsRef.current,
+			),
 		[],
 	);
 
@@ -204,6 +268,7 @@ export function useAgentToolHandlers(args: {
 	return {
 		toolHandlers,
 		resolvedSpecificTools: executableSpecificTools,
+		getDownloadExportFile,
 		uploadParameterFile,
 	};
 }

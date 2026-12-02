@@ -515,6 +515,8 @@ describe("handleListActionControls", () => {
 			getScreenshot: async () => undefined,
 			getAvailableNodes: () => [],
 			getOutputByName: () => undefined,
+			getExportByName: () => undefined,
+			listExports: () => [],
 			...overrides,
 		};
 	}

@@ -121,6 +121,35 @@ describe("IAppBuilder.agents schema", () => {
 		expect(result.success).toBe(true);
 	});
 
+	it("accepts a list_export_definitions entry with exports and a download filter", () => {
+		const result = validateAppBuilder(
+			layout([
+				{
+					...validAgent,
+					useGenericToolDefaults: false,
+					genericTools: [
+						{
+							name: "list_export_definitions",
+							exports: [
+								{
+									name: "Drawings",
+									sessionId: "controller",
+									description: "Shop drawings",
+								},
+							],
+							filter: {
+								type: "download",
+								hidden: "exclude",
+								sessionIds: ["controller"],
+							},
+						},
+					],
+				},
+			]),
+		);
+		expect(result.success).toBe(true);
+	});
+
 	it("accepts saved get_metric and the get_output tool", () => {
 		const result = validateAppBuilder(
 			layout([

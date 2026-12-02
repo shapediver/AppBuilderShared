@@ -73,6 +73,7 @@ import type {
 	IAppBuilderParameterControlActionSlots,
 	IAppBuilderRootActionSlots,
 } from "../../config/appbuilder";
+import {registerAppBuilderDataExport} from "../../model/appBuilderDataExports";
 import AppBuilderApplicationActionSlots, {
 	AppBuilderParameterComputationSlots,
 } from "../AppBuilderApplicationActionSlots";
@@ -462,5 +463,28 @@ describe("useComputationSlotListeners", () => {
 	it("registers no listener without computation slots", () => {
 		renderControl("p1", {click: {action: action("click")}});
 		expect(handlers["task.start"]).toBeUndefined();
+	});
+
+	it("runs no export slots for the export holding the App Builder JSON", () => {
+		registerAppBuilderDataExport("s1", "appbuilder-export");
+		render(
+			<AppBuilderApplicationActionSlots
+				actionSlots={{exportstart: {action: action("export-start")}}}
+				namespace="s1"
+			/>,
+		);
+		const emitExport = (exportId: string) => {
+			for (const handler of handlers["task.start"] ?? []) {
+				handler({
+					id: exportId,
+					type: "export_request",
+					data: {sessionId: "s1", exportId, name: exportId},
+				});
+			}
+		};
+		emitExport("appbuilder-export");
+		expect(ran()).toEqual([]);
+		emitExport("other-export");
+		expect(ran()).toEqual(["export-start"]);
 	});
 });
