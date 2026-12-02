@@ -67,10 +67,12 @@ const isMatrix = (matrix: readonly number[] | undefined): matrix is number[] =>
  * the model, which creates the tool again with the same error, endlessly.
  */
 export const hasLocalTransformationDelta = (
-	nodes: readonly (Pick<
-		TransformedNode,
-		"localTransformations" | "transformation"
-	> & {name?: string})[],
+	nodes: readonly Partial<
+		Pick<
+			TransformedNode,
+			"name" | "localTransformations" | "transformation"
+		>
+	>[],
 	committed: readonly Pick<TransformedNode, "name" | "transformation">[] = [],
 ): boolean =>
 	nodes.some((node) => {
@@ -95,10 +97,10 @@ export const hasLocalTransformationDelta = (
  * schedule another update.
  */
 export const hasSelectedLocalTransformationDelta = (
-	nodes: readonly Pick<
-		TransformedNode,
-		"name" | "localTransformations" | "transformation"
-	>[],
+	nodes: readonly (Pick<TransformedNode, "name"> &
+		Partial<
+			Pick<TransformedNode, "localTransformations" | "transformation">
+		>)[],
 	selectedNames: readonly string[],
 	committed: readonly Pick<TransformedNode, "name" | "transformation">[] = [],
 ): boolean =>
