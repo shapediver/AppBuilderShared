@@ -190,6 +190,36 @@ describe("hasLocalTransformationDelta", () => {
 		).toBe(true);
 	});
 
+	it("ignores a tool at rest whose sent transformation is the identity", () => {
+		// a rectangle transform created on the slanted face of a Salem
+		// slant marker (SS-10747): the local matrix is about 6e-4 off the
+		// identity, the viewer reports the identity to send to the model
+		const slantedRest = [
+			1.0000003576278687, -0.000023868686184869148, 0.0005721750785596669,
+			0, -0.0005001197569072247, 1.0000001192092896,
+			-2.1962134155728563e-7, 0, 0.00027955055702477694,
+			-2.1294883367772854e-7, 1.000000238418579, 0,
+			-2.5224267119483557e-13, 0, -1.5543122344752192e-15, 1,
+		];
+		expect(
+			hasLocalTransformationDelta([
+				{transformation: identity, localTransformations: slantedRest},
+			]),
+		).toBe(false);
+		// without the sent transformation only the local matrix decides
+		expect(
+			hasLocalTransformationDelta([{localTransformations: slantedRest}]),
+		).toBe(true);
+	});
+
+	it("detects a move when the sent transformation is off the identity", () => {
+		expect(
+			hasLocalTransformationDelta([
+				{transformation: translated, localTransformations: translated},
+			]),
+		).toBe(true);
+	});
+
 	it("treats a malformed matrix as no delta", () => {
 		expect(
 			hasLocalTransformationDelta([{localTransformations: [1, 0, 0, 1]}]),
@@ -207,6 +237,23 @@ describe("hasSelectedLocalTransformationDelta", () => {
 				[
 					{name: "a", localTransformations: translated},
 					{name: "b", localTransformations: identity},
+				],
+				["b"],
+			),
+		).toBe(false);
+	});
+
+	it("ignores the selected object at rest after a recomputation", () => {
+		// the identity is sent for a tool at rest: no automatic update
+		const offIdentity = identity.map((v, i) => (i === 2 ? 0.0006 : v));
+		expect(
+			hasSelectedLocalTransformationDelta(
+				[
+					{
+						name: "b",
+						transformation: identity,
+						localTransformations: offIdentity,
+					},
 				],
 				["b"],
 			),
