@@ -623,7 +623,13 @@ export function useAppBuilderInstances(props: Props) {
 
 		return () => {
 			for (const instanceId in instanceNodes) {
-				removeInstance(instanceId);
+				// do not remove an entry another owner registered under this name
+				if (
+					useShapeDiverStoreInstances.getState().instances[
+						instanceId
+					] === instanceNodes[instanceId]
+				)
+					removeInstance(instanceId);
 			}
 		};
 	}, [instanceNodes]);
