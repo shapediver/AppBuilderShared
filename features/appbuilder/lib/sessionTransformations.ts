@@ -59,9 +59,12 @@ export function resolveSessionTransformations(
 		seenIds.add(definition.sessionId);
 		if (!owned.has(definition.sessionId)) return;
 		if (!definition.transformations?.length) return;
+		// The App output is not always validated: check the shape here.
 		if (
+			!Array.isArray(definition.transformations) ||
 			!definition.transformations.every(
 				(matrix) =>
+					Array.isArray(matrix) &&
 					matrix.length === 16 &&
 					matrix.every((value) => Number.isFinite(value)),
 			)
