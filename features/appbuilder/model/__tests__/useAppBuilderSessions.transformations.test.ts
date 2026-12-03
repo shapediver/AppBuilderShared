@@ -211,6 +211,32 @@ describe("useAppBuilderSessions with transformations", () => {
 		expect(instance("dining")).toBe(renamed[0]);
 	});
 
+	it("keeps one named node when a close fails and the session updates again", () => {
+		const root = makeRoot("geometry");
+		renderHook(() =>
+			useAppBuilderSessions({
+				namespace: "table",
+				appBuilderData: output([identity]),
+			}),
+		);
+		openSession("chair", root);
+		const cb = live("chair");
+
+		// the close is announced, but fails: the session stays on this root
+		cb(undefined, root);
+		expect(instance("sessions[0]")).toBeUndefined();
+
+		// the viewer keeps the node and replaces its output
+		const detached = root.children[0];
+		root.removeChild(detached);
+		root.addChild(makeOutput("fresh"));
+		cb(root, detached as TreeNode);
+
+		const rebuilt = named(root, "sessions[0]");
+		expect(rebuilt).toHaveLength(1);
+		expect(instance("sessions[0]")).toBe(rebuilt[0]);
+	});
+
 	it("ignores a removed callback that the store still calls", () => {
 		const root = makeRoot("geometry");
 		const {rerender} = renderHook(
