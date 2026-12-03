@@ -59,6 +59,19 @@ export function resolveSessionTransformations(
 		seenIds.add(definition.sessionId);
 		if (!owned.has(definition.sessionId)) return;
 		if (!definition.transformations?.length) return;
+		if (
+			!definition.transformations.every(
+				(matrix) =>
+					matrix.length === 16 &&
+					matrix.every((value) => Number.isFinite(value)),
+			)
+		) {
+			warnings.push({
+				key: `transformationsMatrix:${definition.sessionId}`,
+				message: `Session "${definition.sessionId}" has a transformation that is not 16 finite numbers. Showing the session without transformations.`,
+			});
+			return;
+		}
 
 		const name = definition.name ?? `sessions[${index}]`;
 		if (name.includes(".")) {

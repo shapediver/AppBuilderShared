@@ -103,8 +103,8 @@ function register(spec: ISessionTransformationSpec): () => void {
 				// The session is closing: its root is not ours to change, but the
 				// store must not keep resolving filters to a detached node. The
 				// reopened session arrives with a new root and is built again.
+				// `applied` is kept in case the close fails and the root stays.
 				if (applied) dropInstanceEntry(applied);
-				applied = undefined;
 				return;
 			}
 			// An update with an old node is a real update: rebuild the copies,
@@ -115,16 +115,16 @@ function register(spec: ISessionTransformationSpec): () => void {
 				applied,
 				!!oldNode,
 			);
-			if (next === applied) return;
-			if (applied) dropInstanceEntry(applied);
-			applied = next;
-			useShapeDiverStoreInstances
-				.getState()
-				.addInstance(spec.name, next.node);
+			if (next !== applied) {
+				if (applied) dropInstanceEntry(applied);
+				applied = next;
+			}
+			const {instances, addInstance} =
+				useShapeDiverStoreInstances.getState();
+			if (instances[spec.name] !== next.node)
+				addInstance(spec.name, next.node);
 		});
 	return () => {
-		// The store calls the callback with `(undefined, node)` while removing
-		// it, which forgets `applied`: keep it to remove the copies.
 		const last = applied;
 		removeCallback();
 		disposed = true;

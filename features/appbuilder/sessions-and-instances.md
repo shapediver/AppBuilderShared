@@ -105,7 +105,7 @@ A session with `transformations` shows its result once per matrix. Without `tran
 - The session root gets one direct child named `name`, or `sessions[i]` when `name` is omitted (i is the position in `sessions`). Each matrix adds a child `transformations[i]` of that node, with a copy of the outputs.
 - The original outputs are not shown. Output names in a name filter do not address the copies, so use the paths below.
 - `slug` and `sessionId` are not part of a name filter. A filter starts at the `name` node, for example `living.transformations[0]...` matches nothing.
-- The `name` must not contain a dot and must not be used by an instance or by an earlier session with `transformations`. Otherwise a warning is logged and this session is shown without transformations.
+- The `name` must not contain a dot and must not be used by an instance or by an earlier session with `transformations`. Otherwise a warning is logged and this session is shown without transformations. The same happens when a matrix is not 16 numbers.
 - A session without `transformations` gets no named node, even if it has a `name`.
 - Parameters, exports, and widgets still use `sessionId`.
 - The copies are rebuilt after every customization of the session.

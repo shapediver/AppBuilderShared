@@ -71,6 +71,27 @@ describe("resolveSessionTransformations", () => {
 		expect(specs).toEqual([]);
 	});
 
+	it("rejects a matrix that is not 16 finite numbers", () => {
+		const {specs, warnings} = resolveSessionTransformations(
+			data({
+				sessions: [
+					{sessionId: "a", transformations: [identity, [1, 0, 0]]},
+					{
+						sessionId: "b",
+						transformations: [[...moved.slice(0, 15), NaN]],
+					},
+					{sessionId: "c", transformations: [moved]},
+				],
+			}),
+			["a", "b", "c"],
+		);
+		expect(specs.map((s) => s.sessionId)).toEqual(["c"]);
+		expect(warnings.map((w) => w.key)).toEqual([
+			"transformationsMatrix:a",
+			"transformationsMatrix:b",
+		]);
+	});
+
 	it("rejects a name with a dot", () => {
 		const {specs, warnings} = resolveSessionTransformations(
 			data({
