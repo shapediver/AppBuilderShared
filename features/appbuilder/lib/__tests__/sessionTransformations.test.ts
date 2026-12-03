@@ -81,14 +81,18 @@ describe("resolveSessionTransformations", () => {
 						transformations: [[...moved.slice(0, 15), NaN]],
 					},
 					{sessionId: "c", transformations: [moved]},
+					{sessionId: "d", transformations: [null]},
+					{sessionId: "e", transformations: "x"},
 				],
 			}),
-			["a", "b", "c"],
+			["a", "b", "c", "d", "e"],
 		);
 		expect(specs.map((s) => s.sessionId)).toEqual(["c"]);
 		expect(warnings.map((w) => w.key)).toEqual([
 			"transformationsMatrix:a",
 			"transformationsMatrix:b",
+			"transformationsMatrix:d",
+			"transformationsMatrix:e",
 		]);
 	});
 
