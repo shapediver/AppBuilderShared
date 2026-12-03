@@ -1596,6 +1596,27 @@ export interface IAppBuilderSessionDefinitionBase {
 	 * When omitted, `sessionId` is used as the slug.
 	 */
 	slug?: string;
+	/**
+	 * Optional name of the scene node that is the parent of `transformations[i]`.
+	 * It is the first segment of a name filter, e.g. `NAME.transformations[0].Output.Node`.
+	 * When omitted, the node is named `instances[i]` for an instance and `sessions[i]` for a session,
+	 * with i being the index in its array.
+	 * For a session, the slug and the sessionId are not node names, and the name must be unique
+	 * across instance and session node names and must not contain `.`.
+	 * Otherwise the session is shown without transformations and a warning is logged.
+	 */
+	name?: string;
+	/**
+	 * Transformations, e.g. to position or repeat the outputs in the scene.
+	 * Each transformation is a 4x4 matrix of 16 numbers in column-major order (gl-matrix).
+	 * Instance: each transformation is a child `transformations[i]` of the node `NAME`.
+	 * When omitted, the instance gets one identity transformation `transformations[0]`.
+	 * Session: when it has at least one matrix, the session root gets one direct child named `name` (or `sessions[i]`).
+	 * Each matrix adds a child `transformations[i]` of that node with a copy of the outputs.
+	 * The source outputs are not shown, and output name filters do not address the copies.
+	 * When omitted or empty, the outputs are shown once without transformation and name filters stay `Output.Node`.
+	 */
+	transformations?: number[][];
 }
 
 /**
@@ -1612,14 +1633,6 @@ export interface IAppBuilderInstanceDefinition extends IAppBuilderSessionDefinit
 	parameterValues?: {
 		[key: string]: IAppBuilderParameterValueDefinition;
 	};
-	/**
-	 * Optional name of the instance. This name will be used for the node in the scene graph.
-	 * Each transformation is a child of that node, e.g. NAME > transformations[0] for the first transformation.
-	 * When omitted, the node is named `instances[i]`, with i being the index in the instances array.
-	 */
-	name?: string;
-	/** Transformations for the instances, e.g. to position them in the scene. */
-	transformations?: number[][];
 	/** The actions that should be executed after an output of the instance has been updated. */
 	outputActions?: {
 		/** The type of output action that should be used. */

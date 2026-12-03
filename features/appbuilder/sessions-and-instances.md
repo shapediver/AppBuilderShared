@@ -7,13 +7,13 @@ The App output (the JSON that the controller's Grasshopper definition returns) c
 - **Sessions** (`sessions`): additional models the user works with directly.
 - **Instances** (`instances`): copies of a model's result, shown inside the controller's scene.
 
-|                      | Session (`sessions`)                                             | Instance (`instances`)                                                  |
-| -------------------- | ---------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| What it is           | A complete model with its own parameters, exports, and scene.    | The result of a model, copied and positioned in the controller's scene. |
-| Use it when          | The user edits the model, reads its outputs, or exports from it. | You need several copies, each with its own values and position.         |
-| Parameters in the UI | Yes. A control picks the session with `sessionId`.               | No. The values come from the instance definition.                       |
-| Results on screen    | One. Each change replaces the current result.                    | Many. Each different set of values stays visible.                       |
-| Scene                | Its own session node.                                            | A node under the controller, one per instance `name`.                   |
+|                      | Session (`sessions`)                                                                              | Instance (`instances`)                                                  |
+| -------------------- | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| What it is           | A complete model with its own parameters, exports, and scene.                                     | The result of a model, copied and positioned in the controller's scene. |
+| Use it when          | The user edits the model, reads its outputs, or exports from it.                                  | You need several copies, each with its own values and position.         |
+| Parameters in the UI | Yes. A control picks the session with `sessionId`.                                                | No. The values come from the instance definition.                       |
+| Results on screen    | One result per session, shown once or once per `transformations` matrix. Each change replaces it. | Many. Each different set of values stays visible.                       |
+| Scene                | Its own session node. With `transformations`, a `name` node below it.                             | A node under the controller, one per instance `name`.                   |
 
 If the same id is in both arrays, the instance wins and the `sessions` entry is ignored.
 
@@ -35,7 +35,7 @@ Ask what the user does with the extra model:
 | `initialParameterValues` is applied when the session opens: one request.       | Each session adds controls and state to the app.            |
 | Other parameters and instances can read its current outputs with `dataOutput`. |                                                             |
 
-Sessions cannot be positioned or repeated with `transformations` yet. This is planned in SS-10247.
+A session can be positioned or repeated with `transformations`, like an instance. See "Session transformations" below.
 
 ### Instances
 
@@ -53,15 +53,17 @@ Both lists load as a group. The App Builder waits for every session in `sessions
 
 Sessions and instances both have `sessionId` and `slug`.
 
-| Property    | Meaning                                                                                                                     |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `slug`      | The platform model to open. Optional. If omitted, `sessionId` is used as the slug.                                          |
-| `sessionId` | The id that controls, exports, outputs, and action slots use to refer to the session. Required. One running session per id. |
-| `name`      | Instances only. Identifies one copy: the name of its scene node and its key in `outputActions` data. Optional.              |
+| Property    | Meaning                                                                                                                          |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `slug`      | The platform model to open. Optional. If omitted, `sessionId` is used as the slug.                                               |
+| `sessionId` | The id that controls, exports, outputs, and action slots use to refer to the session. Required. One running session per id.      |
+| `name`      | The name of the scene node that holds the `transformations`. Instances also use it as the key in `outputActions` data. Optional. |
 
 A session can also have `initialParameterValues`. The keys are parameter ids, names, or display names, and the values are strings. They are applied once, when the session opens.
 
-An instance can also have `parameterValues` (a string, number, boolean, or value source), `name`, `transformations`, and `outputActions`.
+An instance can also have `parameterValues` (a string, number, boolean, or value source) and `outputActions`.
+
+Sessions and instances both take `name` and `transformations`.
 
 Rules:
 
@@ -95,6 +97,45 @@ each with one result                 └── instances[3]               no nam
 ```
 
 Each session is its own root node, named by its `sessionId`, next to the controller. An edit replaces the outputs under that node. Instances are children of the controller's node, and their session's own node shows nothing, because its outputs are never loaded into it. An instance without `name` is named by its position in the `instances` array. Each matrix adds one `transformations[i]` child with another copy. The oak and black results are each requested once and copied everywhere else.
+
+## Session transformations
+
+A session with `transformations` shows its result once per matrix. Without `transformations`, or with an empty list, the session is shown once at the origin, and none of the rules below apply.
+
+- The session root gets one direct child named `name`, or `sessions[i]` when `name` is omitted (i is the position in `sessions`). Each matrix adds a child `transformations[i]` of that node, with a copy of the outputs.
+- The original outputs are not shown. Output names in a name filter do not address the copies, so use the paths below.
+- `slug` and `sessionId` are not part of a name filter. A filter starts at the `name` node, for example `living.transformations[0]...` matches nothing.
+- The `name` must not contain a dot and must not be used by an instance or by an earlier session with `transformations`. Otherwise a warning is logged and this session is shown without transformations.
+- A session without `transformations` gets no named node, even if it has a `name`.
+- Parameters, exports, and widgets still use `sessionId`.
+- The copies are rebuilt after every customization of the session.
+- If only `name` or `transformations` changes in the App output, the copies are rebuilt in place. The session is not reopened and not recomputed.
+- Dragging a copy with a transformation interaction parameter stores the move in that parameter. It does not change `transformations` in the App output.
+
+Example: sessions `living` and `dining` both use the slug `chair-model`. The model has an output `geometry` with a child `seat`. `living` has two matrices and no `name`. `dining` has one matrix and the name `dining-chair`.
+
+```text
+session root (living)
+└── sessions[0]
+    ├── transformations[0]
+    │   └── geometry
+    │       └── seat
+    └── transformations[1]
+        └── geometry
+            └── seat
+
+session root (dining)
+└── dining-chair
+    └── transformations[0]
+        └── geometry
+            └── seat
+```
+
+Name filters:
+
+- `sessions[0].transformations[0].geometry.seat`: the seat of the first copy of `living`.
+- `sessions[0].transformations[*].geometry.seat`: the seat of every copy of `living`.
+- `dining-chair.transformations[0].geometry.seat`: the seat of `dining`.
 
 ## Performance
 

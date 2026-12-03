@@ -1569,6 +1569,18 @@ const IAppBuilderSessionDefinitionBaseSchema = z.strictObject({
 		.describe(
 			"Platform model slug used to resolve the session. When omitted, sessionId is used as the slug.",
 		),
+	name: z
+		.string()
+		.optional()
+		.describe(
+			"Name of the scene node that is the parent of transformations[i]. Default: instances[i] or sessions[i]. For a session it must be unique and must not contain a dot.",
+		),
+	transformations: z
+		.array(z.array(z.number()))
+		.optional()
+		.describe(
+			"Transformations as 4x4 matrices (16 numbers, column-major). A session with transformations shows a copy of its outputs per matrix.",
+		),
 });
 
 // Zod type definition for IAppBuilderSessionDefinition
@@ -1595,8 +1607,6 @@ const IAppBuilderInstancesSchema =
 					.or(IAppBuilderParameterValueSourceDefinitionSchema),
 			)
 			.optional(),
-		name: z.string().optional(),
-		transformations: z.array(z.array(z.number())).optional(),
 		outputActions: z
 			.array(
 				z.discriminatedUnion("type", [
