@@ -190,6 +190,111 @@ describe("hasLocalTransformationDelta", () => {
 		).toBe(true);
 	});
 
+	it("ignores a tool at rest whose sent transformation is the identity", () => {
+		// a rectangle transform created on the slanted face of a Salem
+		// slant marker (SS-10747): the local matrix is about 6e-4 off the
+		// identity, the viewer reports the identity to send to the model
+		const slantedRest = [
+			1.0000003576278687, -0.000023868686184869148, 0.0005721750785596669,
+			0, -0.0005001197569072247, 1.0000001192092896,
+			-2.1962134155728563e-7, 0, 0.00027955055702477694,
+			-2.1294883367772854e-7, 1.000000238418579, 0,
+			-2.5224267119483557e-13, 0, -1.5543122344752192e-15, 1,
+		];
+		expect(
+			hasLocalTransformationDelta([
+				{transformation: identity, localTransformations: slantedRest},
+			]),
+		).toBe(false);
+		// without the sent transformation only the local matrix decides
+		expect(
+			hasLocalTransformationDelta([{localTransformations: slantedRest}]),
+		).toBe(true);
+	});
+
+	it("detects a move when the sent transformation is off the identity", () => {
+		expect(
+			hasLocalTransformationDelta([
+				{transformation: translated, localTransformations: translated},
+			]),
+		).toBe(true);
+	});
+
+	it("compares the sent transformation with the committed one", () => {
+		// a tool at rest on a node that was moved before reports the
+		// committed transformation, with the same rounding in its local matrix
+		const noise = [
+			1, 0, 0.0005721750785596669, 0, -0.0005001197569072247, 1, 0, 0, 0,
+			0, 1, 0, 0, 0, 0, 1,
+		];
+		const committed = [{name: "a", transformation: translated}];
+		expect(
+			hasLocalTransformationDelta(
+				[
+					{
+						name: "a",
+						transformation: translated.map((v) => v + 1e-6),
+						localTransformations: noise,
+					},
+				],
+				committed,
+			),
+		).toBe(false);
+		// a further move of the same node is detected
+		expect(
+			hasLocalTransformationDelta(
+				[
+					{
+						name: "a",
+						transformation: identity,
+						localTransformations: translated,
+					},
+				],
+				committed,
+			),
+		).toBe(true);
+		// the committed value of another node does not count
+		expect(
+			hasLocalTransformationDelta(
+				[
+					{
+						name: "b",
+						transformation: translated,
+						localTransformations: noise,
+					},
+				],
+				committed,
+			),
+		).toBe(true);
+	});
+
+	it("scales the translation tolerance with the distance from the origin", () => {
+		const noise = [
+			1, 0, 0.0005721750785596669, 0, -0.0005001197569072247, 1, 0, 0, 0,
+			0, 1, 0, 0, 0, 0, 1,
+		];
+		const far = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 5000, 0, 0, 1];
+		const committed = [{name: "a", transformation: far}];
+		const at = (dx: number, dy: number) =>
+			hasLocalTransformationDelta(
+				[
+					{
+						name: "a",
+						transformation: far.map((v, i) =>
+							i === 12 ? v + dx : i === 13 ? v + dy : v,
+						),
+						localTransformations: noise,
+					},
+				],
+				committed,
+			);
+		// rounding at 5000 units from the origin, on another axis too
+		expect(at(0.02, 0.05)).toBe(false);
+		// a real move of 2 units is still detected
+		expect(at(2, 0)).toBe(true);
+		expect(at(0, 2)).toBe(true);
+	});
+
 	it("treats a malformed matrix as no delta", () => {
 		expect(
 			hasLocalTransformationDelta([{localTransformations: [1, 0, 0, 1]}]),
@@ -207,6 +312,23 @@ describe("hasSelectedLocalTransformationDelta", () => {
 				[
 					{name: "a", localTransformations: translated},
 					{name: "b", localTransformations: identity},
+				],
+				["b"],
+			),
+		).toBe(false);
+	});
+
+	it("ignores the selected object at rest after a recomputation", () => {
+		// the identity is sent for a tool at rest: no automatic update
+		const offIdentity = identity.map((v, i) => (i === 2 ? 0.0006 : v));
+		expect(
+			hasSelectedLocalTransformationDelta(
+				[
+					{
+						name: "b",
+						transformation: identity,
+						localTransformations: offIdentity,
+					},
 				],
 				["b"],
 			),

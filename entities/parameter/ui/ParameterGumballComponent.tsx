@@ -484,11 +484,14 @@ export default function ParameterGumballComponent(
 	// is not sent. A local matrix left on an object that is no longer
 	// selected is a move already made, and must not be sent again when the
 	// selected gizmo is created on the updated nodes.
-	const hasLocalTransformation =
-		hasLocalTransformationDelta(transformedNodeNames);
+	const hasLocalTransformation = hasLocalTransformationDelta(
+		transformedNodeNames,
+		parsedCommitValue,
+	);
 	const hasSelectedLocalTransformation = hasSelectedLocalTransformationDelta(
 		transformedNodeNames,
 		selectedNodeNames,
+		parsedCommitValue,
 	);
 	// A move while a request is in flight is not sent: after our own request
 	// the gizmo is recreated on the new nodes and the move is dropped; after
