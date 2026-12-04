@@ -20,6 +20,7 @@ type ToolbarStoreState = Pick<
 	| "runtimeToolbars"
 	| "runtimeTokens"
 	| "toolbarOpen"
+	| "definitionToolbarIds"
 >;
 
 type ToolbarInput = Partial<ToolbarRegistration> & {
@@ -338,13 +339,34 @@ export const useShapeDiverStoreToolbars = create<IShapeDiverStoreToolbars>()(
 			runtimeToolbars: [],
 			runtimeTokens: {},
 			toolbarOpen: {},
+			definitionToolbarIds: [],
 
 			setDefinitionToolbars: (toolbars) =>
 				set(
 					(state) => {
 						const definitionToolbars =
 							normalizeDefinitionToolbars(toolbars);
+						const definitionToolbarIds = definitionToolbars.map(
+							(toolbar) => toolbar.id,
+						);
 						let toolbarOpen = state.toolbarOpen;
+						// Forget the open state of toolbars that left the definition
+						// (e.g. their object was removed), otherwise they would come
+						// back open, e.g. on undo.
+						for (const id of state.definitionToolbarIds) {
+							if (
+								definitionToolbarIds.includes(id) ||
+								!(id in toolbarOpen) ||
+								state.defaultToolbars.some(
+									(t) => t.id === id,
+								) ||
+								state.runtimeToolbars.some((t) => t.id === id)
+							) {
+								continue;
+							}
+							const {[id]: _removed, ...rest} = toolbarOpen;
+							toolbarOpen = rest;
+						}
 						for (const toolbar of definitionToolbars) {
 							if (
 								toolbar.defaultOpen === false &&
@@ -356,7 +378,11 @@ export const useShapeDiverStoreToolbars = create<IShapeDiverStoreToolbars>()(
 								};
 							}
 						}
-						return {definitionToolbars, toolbarOpen};
+						return {
+							definitionToolbars,
+							toolbarOpen,
+							definitionToolbarIds,
+						};
 					},
 					false,
 					"setDefinitionToolbars",

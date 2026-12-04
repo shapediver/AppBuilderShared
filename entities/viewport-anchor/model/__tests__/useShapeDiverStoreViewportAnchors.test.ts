@@ -8,6 +8,8 @@ describe("useShapeDiverStoreViewportAnchors non-exclusive behavior", () => {
 	beforeEach(() => {
 		useShapeDiverStoreViewportAnchors.setState({
 			anchors: {},
+			showContentMap: {},
+			definitionAnchorIds: undefined,
 			dragOffsetMap: {},
 		});
 	});
@@ -179,5 +181,76 @@ describe("useShapeDiverStoreViewportAnchors non-exclusive behavior", () => {
 			updated.find((a) => a.id === "action-3d-non-exclusive")
 				?.showContent,
 		).toBe(true);
+	});
+
+	it("compares a new definition with the latest one, not the first", () => {
+		const get = () => useShapeDiverStoreViewportAnchors.getState();
+		get().setDefinitionAnchorIds(["A"]);
+		get().setDefinitionAnchorIds(["A", "C"]);
+		useShapeDiverStoreViewportAnchors.setState({
+			showContentMap: {
+				[viewportId]: {
+					A: {[AppBuilderContainerNameType.Anchor2d]: true},
+					C: {[AppBuilderContainerNameType.Anchor2d]: true},
+				},
+			},
+		});
+
+		get().setDefinitionAnchorIds(["A"]);
+
+		expect(Object.keys(get().showContentMap[viewportId])).toEqual(["A"]);
+	});
+
+	it("forgets the remembered showContent of removed anchors only", () => {
+		const store = useShapeDiverStoreViewportAnchors.getState();
+		const anchor = (id: string) => ({
+			type: AppBuilderContainerNameType.Anchor2d,
+			id,
+			hideable: true,
+			exclusive: false,
+		});
+
+		store.addAnchor(viewportId, {...anchor("A"), showContent: false});
+		store.addAnchor(viewportId, {...anchor("B"), showContent: false});
+		store.updateShowContent(viewportId, "A", true);
+		store.updateShowContent(viewportId, "B", true);
+		store.addAnchor("other-viewport", {...anchor("A"), showContent: false});
+		store.updateShowContent("other-viewport", "A", true);
+		expect(
+			useShapeDiverStoreViewportAnchors.getState().showContentMap[
+				"other-viewport"
+			],
+		).toHaveProperty("A");
+
+		// the first definition forgets nothing
+		store.setDefinitionAnchorIds(["A", "B"]);
+		expect(
+			useShapeDiverStoreViewportAnchors.getState().showContentMap[
+				viewportId
+			],
+		).toHaveProperty("A");
+
+		useShapeDiverStoreViewportAnchors
+			.getState()
+			.setDefinitionAnchorIds(["B"]);
+
+		const map = useShapeDiverStoreViewportAnchors.getState().showContentMap;
+		expect(map[viewportId]).not.toHaveProperty("A");
+		expect(map["other-viewport"]).not.toHaveProperty("A");
+		expect(map[viewportId].B[AppBuilderContainerNameType.Anchor2d]).toBe(
+			true,
+		);
+
+		useShapeDiverStoreViewportAnchors
+			.getState()
+			.removeAnchor(viewportId, "A");
+		useShapeDiverStoreViewportAnchors
+			.getState()
+			.addAnchor(viewportId, anchor("A"));
+		expect(
+			useShapeDiverStoreViewportAnchors
+				.getState()
+				.anchors[viewportId].find((a) => a.id === "A")?.showContent,
+		).toBe(false);
 	});
 });

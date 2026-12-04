@@ -78,6 +78,12 @@ export interface IShapeDiverStoreViewportAnchors {
 	};
 
 	/**
+	 * Ids of the anchors of the last definition set via setDefinitionAnchorIds.
+	 * `undefined` until a definition was seen.
+	 */
+	definitionAnchorIds: string[] | undefined;
+
+	/**
 	 * Store the drag offsets for each anchor.
 	 * This is used to manage the position of anchors when they are dragged.
 	 * The key is the viewportId, the value is an object where the key is the anchorId
@@ -137,6 +143,17 @@ export interface IShapeDiverStoreViewportAnchors {
 		anchorId: string,
 		showContent: boolean,
 	) => void;
+
+	/**
+	 * Set the ids of the anchors of the current App Builder definition.
+	 * Anchors that were in the previous definition but are not in the new one
+	 * lose their remembered showContent state in every viewport: a container of
+	 * a removed object would otherwise come back open, e.g. on undo.
+	 * Remounts of anchor components do not go through here.
+	 *
+	 * @param anchorIds
+	 */
+	setDefinitionAnchorIds: (anchorIds: string[]) => void;
 
 	/**
 	 * Update the drag offset of an anchor in the store.

@@ -95,6 +95,11 @@ export interface IShapeDiverStoreToolbars {
 	runtimeToolbars: ToolbarRegistration[];
 	runtimeTokens: Record<string, ToolbarRuntimeTokenEntry>;
 	toolbarOpen: Record<string, boolean>;
+	/**
+	 * Ids of the toolbars of the last definition set via setDefinitionToolbars.
+	 * resetDefinitionToolbars keeps it, so the next set can tell which toolbars left.
+	 */
+	definitionToolbarIds: string[];
 
 	setDefinitionToolbars: (toolbars: ToolbarRegistration[]) => void;
 	resetDefinitionToolbars: () => void;

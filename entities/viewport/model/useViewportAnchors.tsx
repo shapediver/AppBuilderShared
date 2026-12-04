@@ -1,4 +1,5 @@
 import {useShapeDiverStoreParameters} from "@AppBuilderLib/entities/parameter/model/useShapeDiverStoreParameters";
+import {useShapeDiverStoreViewportAnchors} from "@AppBuilderLib/entities/viewport-anchor/model/useShapeDiverStoreViewportAnchors";
 import type {IAppBuilderWidget} from "@AppBuilderLib/features/appbuilder/config/appbuilder";
 import {
 	AppBuilderContainerNameType,
@@ -16,6 +17,7 @@ import {
 import {Logger} from "@AppBuilderLib/shared/lib/logger";
 import type {JSX} from "react";
 import {useContext, useEffect, useState} from "react";
+import {collectDefinitionAnchorIds} from "../lib/collectDefinitionAnchorIds";
 
 interface Props {
 	namespace: string;
@@ -58,6 +60,17 @@ export function useViewportAnchors(props: Props): JSX.Element[] {
 	const {namespace, containers, actionSlots} = props;
 
 	const [anchors, setAnchors] = useState<JSX.Element[]>([]);
+
+	// the store forgets the remembered open state of anchors that left the
+	// definition (e.g. their object was removed)
+	useEffect(() => {
+		if (!containers) return;
+		useShapeDiverStoreViewportAnchors
+			.getState()
+			.setDefinitionAnchorIds([
+				...collectDefinitionAnchorIds(containers),
+			]);
+	}, [containers]);
 
 	const componentContext = useContext(ComponentContext);
 	// the parameter definitions decide whether an anchor renders anything

@@ -11,6 +11,7 @@ export const useShapeDiverStoreViewportAnchors =
 			(set, get) => ({
 				anchors: {},
 				showContentMap: {},
+				definitionAnchorIds: undefined,
 				dragOffsetMap: {},
 
 				addAnchor: (viewportId, anchor) => {
@@ -65,6 +66,36 @@ export const useShapeDiverStoreViewportAnchors =
 						}),
 						false,
 						`removeAnchor ${viewportId} ${anchorId}`,
+					);
+				},
+
+				setDefinitionAnchorIds: (anchorIds) => {
+					const {definitionAnchorIds, showContentMap} = get();
+					let nextMap = showContentMap;
+					// Forget the open state of anchors that left the definition
+					// (e.g. their object was removed), otherwise they would come
+					// back open, e.g. on undo.
+					const removed = (definitionAnchorIds ?? []).filter(
+						(id) => !anchorIds.includes(id),
+					);
+					if (removed.length > 0) {
+						for (const [viewportId, entries] of Object.entries(
+							showContentMap,
+						)) {
+							if (!removed.some((id) => id in entries)) continue;
+							const remaining = {...entries};
+							for (const id of removed) delete remaining[id];
+							nextMap = {...nextMap, [viewportId]: remaining};
+						}
+					}
+
+					set(
+						{
+							definitionAnchorIds: anchorIds,
+							showContentMap: nextMap,
+						},
+						false,
+						"setDefinitionAnchorIds",
 					);
 				},
 
