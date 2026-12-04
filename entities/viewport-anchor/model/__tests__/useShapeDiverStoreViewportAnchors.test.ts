@@ -9,6 +9,7 @@ describe("useShapeDiverStoreViewportAnchors non-exclusive behavior", () => {
 		useShapeDiverStoreViewportAnchors.setState({
 			anchors: {},
 			showContentMap: {},
+			definitionAnchorIds: undefined,
 			dragOffsetMap: {},
 		});
 	});
@@ -182,6 +183,24 @@ describe("useShapeDiverStoreViewportAnchors non-exclusive behavior", () => {
 		).toBe(true);
 	});
 
+	it("compares a new definition with the latest one, not the first", () => {
+		const get = () => useShapeDiverStoreViewportAnchors.getState();
+		get().setDefinitionAnchorIds(["A"]);
+		get().setDefinitionAnchorIds(["A", "C"]);
+		useShapeDiverStoreViewportAnchors.setState({
+			showContentMap: {
+				[viewportId]: {
+					A: {[AppBuilderContainerNameType.Anchor2d]: true},
+					C: {[AppBuilderContainerNameType.Anchor2d]: true},
+				},
+			},
+		});
+
+		get().setDefinitionAnchorIds(["A"]);
+
+		expect(Object.keys(get().showContentMap[viewportId])).toEqual(["A"]);
+	});
+
 	it("forgets the remembered showContent of removed anchors only", () => {
 		const store = useShapeDiverStoreViewportAnchors.getState();
 		const anchor = (id: string) => ({
@@ -203,7 +222,17 @@ describe("useShapeDiverStoreViewportAnchors non-exclusive behavior", () => {
 			],
 		).toHaveProperty("A");
 
-		useShapeDiverStoreViewportAnchors.getState().forgetShowContent(["A"]);
+		// the first definition forgets nothing
+		store.setDefinitionAnchorIds(["A", "B"]);
+		expect(
+			useShapeDiverStoreViewportAnchors.getState().showContentMap[
+				viewportId
+			],
+		).toHaveProperty("A");
+
+		useShapeDiverStoreViewportAnchors
+			.getState()
+			.setDefinitionAnchorIds(["B"]);
 
 		const map = useShapeDiverStoreViewportAnchors.getState().showContentMap;
 		expect(map[viewportId]).not.toHaveProperty("A");

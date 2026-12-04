@@ -29,6 +29,7 @@ describe("useViewportAnchors remembered open state", () => {
 		useShapeDiverStoreViewportAnchors.setState({
 			anchors: {},
 			showContentMap: {vp: {x: {...open}, y: {...open}}},
+			definitionAnchorIds: undefined,
 			dragOffsetMap: {},
 		});
 	});
