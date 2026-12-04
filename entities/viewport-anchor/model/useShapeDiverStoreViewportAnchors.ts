@@ -68,6 +68,31 @@ export const useShapeDiverStoreViewportAnchors =
 					);
 				},
 
+				forgetShowContent: (anchorIds) => {
+					const {showContentMap} = get();
+					let changed = false;
+					const next: typeof showContentMap = {};
+					for (const [viewportId, entries] of Object.entries(
+						showContentMap,
+					)) {
+						const remaining = {...entries};
+						for (const id of anchorIds) {
+							if (id in remaining) {
+								delete remaining[id];
+								changed = true;
+							}
+						}
+						next[viewportId] = remaining;
+					}
+					if (!changed) return;
+
+					set(
+						{showContentMap: next},
+						false,
+						`forgetShowContent ${anchorIds.join(",")}`,
+					);
+				},
+
 				updateDistance: (viewportId, anchorId, distance) => {
 					const {anchors} = get();
 					const anchorList = anchors[viewportId].filter(

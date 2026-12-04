@@ -36,8 +36,16 @@ export function useAppBuilderToolbars(props: UseAppBuilderToolbarsProps) {
 	);
 
 	useEffect(() => {
+		// Without a definition (e.g. invalid output of one computation) only
+		// empty the definition toolbars: setting an empty list would forget the
+		// open state of every toolbar.
+		if (!appBuilderData?.containers) {
+			resetDefinitionToolbars();
+			return;
+		}
+
 		const definitionToolbars: ToolbarRegistration[] =
-			appBuilderData?.containers
+			appBuilderData.containers
 				.filter((container) => isToolbarContainer(container))
 				.map((container, definitionIndex) => ({
 					id: container.props.id,
@@ -53,7 +61,7 @@ export function useAppBuilderToolbars(props: UseAppBuilderToolbarsProps) {
 						container.props.exclusiveContainers ?? true,
 					groups: container.groups ?? [],
 					actionSlots: container.actionSlots,
-				})) ?? [];
+				}));
 
 		setDefinitionToolbars(definitionToolbars);
 

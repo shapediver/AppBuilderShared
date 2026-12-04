@@ -1,4 +1,5 @@
 import {useShapeDiverStoreParameters} from "@AppBuilderLib/entities/parameter/model/useShapeDiverStoreParameters";
+import {useShapeDiverStoreViewportAnchors} from "@AppBuilderLib/entities/viewport-anchor/model/useShapeDiverStoreViewportAnchors";
 import type {IAppBuilderWidget} from "@AppBuilderLib/features/appbuilder/config/appbuilder";
 import {
 	AppBuilderContainerNameType,
@@ -15,7 +16,8 @@ import {
 } from "@AppBuilderLib/features/appbuilder/lib/isContainerEmpty";
 import {Logger} from "@AppBuilderLib/shared/lib/logger";
 import type {JSX} from "react";
-import {useContext, useEffect, useState} from "react";
+import {useContext, useEffect, useRef, useState} from "react";
+import {collectDefinitionAnchorIds} from "../lib/collectDefinitionAnchorIds";
 
 interface Props {
 	namespace: string;
@@ -58,6 +60,25 @@ export function useViewportAnchors(props: Props): JSX.Element[] {
 	const {namespace, containers, actionSlots} = props;
 
 	const [anchors, setAnchors] = useState<JSX.Element[]>([]);
+	const previousAnchorIds = useRef<Set<string> | undefined>(undefined);
+
+	// forget the remembered open state of anchors that left the definition
+	// (e.g. their object was removed), so they start closed when they return
+	useEffect(() => {
+		if (!containers) return;
+		const current = collectDefinitionAnchorIds(containers);
+		if (previousAnchorIds.current) {
+			const removed = [...previousAnchorIds.current].filter(
+				(id) => !current.has(id),
+			);
+			if (removed.length > 0) {
+				useShapeDiverStoreViewportAnchors
+					.getState()
+					.forgetShowContent(removed);
+			}
+		}
+		previousAnchorIds.current = current;
+	}, [containers]);
 
 	const componentContext = useContext(ComponentContext);
 	// the parameter definitions decide whether an anchor renders anything

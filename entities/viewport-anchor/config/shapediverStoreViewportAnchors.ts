@@ -139,6 +139,15 @@ export interface IShapeDiverStoreViewportAnchors {
 	) => void;
 
 	/**
+	 * Forget the remembered showContent state of anchors, in every viewport.
+	 * Used for anchors that left the App Builder definition, so that they
+	 * start closed when they come back (e.g. on undo).
+	 *
+	 * @param anchorIds
+	 */
+	forgetShowContent: (anchorIds: string[]) => void;
+
+	/**
 	 * Update the drag offset of an anchor in the store.
 	 * If there already is a drag offset for the anchor, it will be added to the existing offset.
 	 *
