@@ -9,6 +9,7 @@ describe("useShapeDiverStoreToolbars", () => {
 			runtimeToolbars: [],
 			runtimeTokens: {},
 			toolbarOpen: {},
+			definitionToolbarIds: [],
 		});
 	});
 
@@ -476,5 +477,84 @@ describe("useShapeDiverStoreToolbars", () => {
 		expect(useShapeDiverStoreToolbars.getState().toolbarOpen.second).toBe(
 			false,
 		);
+	});
+
+	it("closes a toolbar again when it returns after leaving the definition", () => {
+		const get = () => useShapeDiverStoreToolbars.getState();
+		get().setDefinitionToolbars([
+			definitionToolbar("main", false),
+			definitionToolbar("other", false),
+		]);
+		get().setToolbarOpen("main", true);
+
+		get().resetDefinitionToolbars();
+		get().setDefinitionToolbars([definitionToolbar("other", false)]);
+		get().resetDefinitionToolbars();
+		get().setDefinitionToolbars([
+			definitionToolbar("main", false),
+			definitionToolbar("other", false),
+		]);
+
+		expect(get().toolbarOpen.main).toBe(false);
+		expect(get().selectMergedToolbars()).toHaveLength(0);
+	});
+
+	it("keeps a toolbar open when it stays in the definition across reset and set", () => {
+		const get = () => useShapeDiverStoreToolbars.getState();
+		get().setDefinitionToolbars([definitionToolbar("main", false)]);
+		get().setToolbarOpen("main", true);
+
+		get().resetDefinitionToolbars();
+		get().setDefinitionToolbars([definitionToolbar("main", false)]);
+
+		expect(get().toolbarOpen.main).toBe(true);
+		expect(get().selectMergedToolbars()).toEqual([
+			expect.objectContaining({id: "main"}),
+		]);
+	});
+
+	it("keeps the open state of an id that is also a default toolbar", () => {
+		const get = () => useShapeDiverStoreToolbars.getState();
+		get().setDefaultToolbar({
+			...definitionToolbar("shared"),
+			source: "default",
+		});
+		get().setDefinitionToolbars([definitionToolbar("shared", false)]);
+		get().setToolbarOpen("shared", true);
+
+		get().resetDefinitionToolbars();
+		get().setDefinitionToolbars([]);
+
+		expect(get().toolbarOpen.shared).toBe(true);
+	});
+
+	it("keeps the open state of an id that is also a runtime toolbar", () => {
+		const get = () => useShapeDiverStoreToolbars.getState();
+		get().setDefinitionToolbars([definitionToolbar("shared", false)]);
+		get().addRuntimeToolbarControls(
+			{
+				toolbarId: "shared",
+				fallbackSide: "top",
+				fallbackAlign: "center",
+				createIfMissing: true,
+			},
+			[
+				{
+					type: "action",
+					props: {
+						definition: {
+							type: "camera",
+							props: {type: "zoomTo", props: {}},
+						},
+					},
+				},
+			],
+		);
+		get().setToolbarOpen("shared", true);
+
+		get().resetDefinitionToolbars();
+		get().setDefinitionToolbars([]);
+
+		expect(get().toolbarOpen.shared).toBe(true);
 	});
 });

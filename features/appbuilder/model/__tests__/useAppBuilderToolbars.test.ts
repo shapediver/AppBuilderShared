@@ -6,10 +6,15 @@ jest.mock("@shapediver/viewer.session", () => ({
 	SystemInfo: {instance: {isMobile: false}},
 }));
 
+import {
+	AppBuilderContainerNameType,
+	IAppBuilder,
+} from "@AppBuilderLib/features/appbuilder/config/appbuilder";
 import {act, renderHook} from "@testing-library/react";
 import {runtimeToolbarContributionRegistry} from "../runtimeToolbarContributionRegistry";
 import {CUSTOM_SESSION_ID_POSTFIX} from "../useAppBuilderCustomParameters";
 import {useAppBuilderToolbars} from "../useAppBuilderToolbars";
+import {useShapeDiverStoreToolbars} from "../useShapeDiverStoreToolbars";
 
 const command = (id: string) => ({
 	type: "command" as const,
@@ -129,5 +134,63 @@ describe("useAppBuilderToolbars runtime contributions", () => {
 		expect(commandIds(result.current.toolbars)).toEqual([
 			"rectangle-command",
 		]);
+	});
+});
+
+describe("useAppBuilderToolbars definition open state", () => {
+	const toolbarContainer = (id: string) => ({
+		name: AppBuilderContainerNameType.Toolbar,
+		props: {id, defaultOpen: false},
+		groups: [],
+	});
+	const data = (...ids: string[]) =>
+		({containers: ids.map(toolbarContainer)}) as unknown as IAppBuilder;
+	const renderToolbars = (appBuilderData?: IAppBuilder) =>
+		renderHook(
+			(props: {appBuilderData?: IAppBuilder}) =>
+				useAppBuilderToolbars({...props, viewportId: "viewport"}),
+			{initialProps: {appBuilderData}},
+		);
+	const toolbarOpen = () => useShapeDiverStoreToolbars.getState().toolbarOpen;
+
+	beforeEach(() => {
+		useShapeDiverStoreToolbars.setState({
+			definitionToolbars: [],
+			defaultToolbars: [],
+			runtimeToolbars: [],
+			runtimeTokens: {},
+			toolbarOpen: {},
+			definitionToolbarIds: [],
+		});
+	});
+
+	it("keeps the open state across a render without definition", () => {
+		const first = data("main", "closed");
+		const {rerender} = renderToolbars(first);
+		act(() =>
+			useShapeDiverStoreToolbars.getState().setToolbarOpen("main", true),
+		);
+
+		rerender({appBuilderData: undefined});
+		expect(
+			useShapeDiverStoreToolbars.getState().definitionToolbars,
+		).toHaveLength(0);
+		rerender({appBuilderData: data("main", "closed")});
+
+		expect(toolbarOpen().main).toBe(true);
+		expect(toolbarOpen().closed).toBe(false);
+	});
+
+	it("forgets a toolbar which is missing in a later definition", () => {
+		const {rerender} = renderToolbars(data("main", "other"));
+		act(() =>
+			useShapeDiverStoreToolbars.getState().setToolbarOpen("main", true),
+		);
+
+		rerender({appBuilderData: data("other")});
+		expect(toolbarOpen()).not.toHaveProperty("main");
+		rerender({appBuilderData: data("main", "other")});
+
+		expect(toolbarOpen().main).toBe(false);
 	});
 });
