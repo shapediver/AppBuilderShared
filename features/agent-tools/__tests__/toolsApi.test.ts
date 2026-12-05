@@ -9,7 +9,7 @@ import type {
 } from "@AppBuilderLib/shared/config/crosswindowapi/crosswindowapi";
 import {useResolvedThemeStore} from "@AppBuilderLib/shared/model/useResolvedThemeStore";
 import {ResParameterType} from "@shapediver/sdk.geometry-api-sdk-v2";
-import type {ISessionApi} from "@shapediver/viewer.session";
+import type {IFileParameterApi, ISessionApi} from "@shapediver/viewer.session";
 import {ReadableStream} from "node:stream/web";
 import type {IAppBuilderAgent} from "../../appbuilder/config/appbuilderagent";
 import {ToolsApi, ToolsApiFactoryClass} from "../api/toolsApi";
@@ -1250,7 +1250,7 @@ describe("uploadParameterFile over ToolsApi", () => {
 	async function connect(args: {
 		max: number;
 		fetchImpl: typeof fetch;
-		uploadFileStream: ISessionApi["uploadFileStream"];
+		upload: IFileParameterApi["upload"];
 		isExposed?: () => boolean;
 	}) {
 		const parameter = fileParameter(args.max);
@@ -1277,8 +1277,8 @@ describe("uploadParameterFile over ToolsApi", () => {
 					],
 					getSession: () =>
 						({
-							uploadFileStream: args.uploadFileStream,
-						}) as ISessionApi,
+							parameters: {"file-1": {upload: args.upload}},
+						}) as unknown as ISessionApi,
 					isExposed: () => args.isExposed?.() ?? true,
 				}),
 		);
@@ -1288,7 +1288,7 @@ describe("uploadParameterFile over ToolsApi", () => {
 	}
 
 	it("returns the uploaded file id and does not write the parameter", async () => {
-		const uploadFileStream = jest.fn<ISessionApi["uploadFileStream"]>(
+		const upload = jest.fn<IFileParameterApi["upload"]>(
 			async () => UPLOADED_FILE_ID,
 		);
 		const {client, connector, parameter} = await connect({
@@ -1299,13 +1299,14 @@ describe("uploadParameterFile over ToolsApi", () => {
 					"model/gltf-binary",
 					new ReadableStream<Uint8Array>({
 						start(controller) {
-							controller.enqueue(new Uint8Array([1, 2, 3, 4, 5]));
+							controller.enqueue(new Uint8Array([1, 2, 3]));
+							controller.enqueue(new Uint8Array([4, 5]));
 							controller.close();
 						},
 					}),
 				),
 			),
-			uploadFileStream,
+			upload,
 		});
 
 		await expect(
@@ -1313,17 +1314,15 @@ describe("uploadParameterFile over ToolsApi", () => {
 				name: "Upload",
 				url: "https://files.example/model.bin",
 				size: 5,
+				filename: "model.glb",
 			}),
 		).resolves.toEqual({fileId: UPLOADED_FILE_ID});
 		expect(parameter.state.uiValue).toBe("");
-		expect(uploadFileStream).toHaveBeenCalledWith(
-			"file-1",
-			expect.objectContaining({
-				size: 5,
-				format: "model/gltf-binary",
-				stream: expect.any(ReadableStream),
-			}),
-		);
+		expect(upload).toHaveBeenCalledTimes(1);
+		const file = upload.mock.calls[0]?.[0] as File;
+		expect(file.name).toBe("model.glb");
+		expect(file.type).toBe("model/gltf-binary");
+		expect(file.size).toBe(5);
 		const {tools} = await client.listTools();
 		expect(tools.map((tool) => tool.name)).toEqual([
 			...IN_SCOPE_GENERIC_TOOL_NAMES,
@@ -1335,7 +1334,7 @@ describe("uploadParameterFile over ToolsApi", () => {
 	});
 
 	it("sends the media type when Content-Type has parameters", async () => {
-		const uploadFileStream = jest.fn<ISessionApi["uploadFileStream"]>(
+		const upload = jest.fn<IFileParameterApi["upload"]>(
 			async () => UPLOADED_FILE_ID,
 		);
 		const {client, connector} = await connect({
@@ -1351,7 +1350,7 @@ describe("uploadParameterFile over ToolsApi", () => {
 					}),
 				),
 			),
-			uploadFileStream,
+			upload,
 		});
 
 		await expect(
@@ -1361,9 +1360,8 @@ describe("uploadParameterFile over ToolsApi", () => {
 				size: 0,
 			}),
 		).resolves.toEqual({fileId: UPLOADED_FILE_ID});
-		expect(uploadFileStream).toHaveBeenCalledWith(
-			"file-1",
-			expect.objectContaining({format: "model/gltf-binary"}),
+		expect(upload).toHaveBeenCalledWith(
+			expect.objectContaining({type: "model/gltf-binary", size: 0}),
 		);
 		connector.cancel();
 	});
@@ -1375,17 +1373,15 @@ describe("uploadParameterFile over ToolsApi", () => {
 				controller.close();
 			},
 		});
-		const uploadFileStream = jest.fn<ISessionApi["uploadFileStream"]>(
-			async () => {
-				throw new Error("upload called");
-			},
-		);
+		const upload = jest.fn<IFileParameterApi["upload"]>(async () => {
+			throw new Error("upload called");
+		});
 		const {client, connector, parameter} = await connect({
 			max: 1024,
 			fetchImpl: jest.fn(async () =>
 				downloadResponse(200, "; charset=utf-8", body),
 			),
-			uploadFileStream,
+			upload,
 		});
 
 		await expect(
@@ -1396,7 +1392,7 @@ describe("uploadParameterFile over ToolsApi", () => {
 			}),
 		).rejects.toThrow("File download has no Content-Type.");
 		expect(parameter.state.uiValue).toBe("");
-		expect(uploadFileStream).not.toHaveBeenCalled();
+		expect(upload).not.toHaveBeenCalled();
 		await expect(body.getReader().read()).resolves.toEqual({
 			value: undefined,
 			done: true,
@@ -1408,15 +1404,13 @@ describe("uploadParameterFile over ToolsApi", () => {
 		const fetchImpl = jest.fn(async () => {
 			throw new Error("fetch called");
 		});
-		const uploadFileStream = jest.fn<ISessionApi["uploadFileStream"]>(
-			async () => {
-				throw new Error("upload called");
-			},
-		);
+		const upload = jest.fn<IFileParameterApi["upload"]>(async () => {
+			throw new Error("upload called");
+		});
 		const {client, connector, parameter} = await connect({
 			max: 1024,
 			fetchImpl,
-			uploadFileStream,
+			upload,
 			isExposed: () => false,
 		});
 
@@ -1431,7 +1425,7 @@ describe("uploadParameterFile over ToolsApi", () => {
 		);
 		expect(parameter.state.uiValue).toBe("");
 		expect(fetchImpl).not.toHaveBeenCalled();
-		expect(uploadFileStream).not.toHaveBeenCalled();
+		expect(upload).not.toHaveBeenCalled();
 		connector.cancel();
 	});
 
@@ -1439,15 +1433,13 @@ describe("uploadParameterFile over ToolsApi", () => {
 		const fetchImpl = jest.fn(async () => {
 			throw new Error("fetch called");
 		});
-		const uploadFileStream = jest.fn<ISessionApi["uploadFileStream"]>(
-			async () => {
-				throw new Error("upload called");
-			},
-		);
+		const upload = jest.fn<IFileParameterApi["upload"]>(async () => {
+			throw new Error("upload called");
+		});
 		const {client, connector, parameter} = await connect({
 			max: 4,
 			fetchImpl,
-			uploadFileStream,
+			upload,
 		});
 
 		await expect(
@@ -1459,16 +1451,14 @@ describe("uploadParameterFile over ToolsApi", () => {
 		).rejects.toThrow("File size 5 exceeds the maximum of 4 bytes.");
 		expect(parameter.state.uiValue).toBe("");
 		expect(fetchImpl).not.toHaveBeenCalled();
-		expect(uploadFileStream).not.toHaveBeenCalled();
+		expect(upload).not.toHaveBeenCalled();
 		connector.cancel();
 	});
 
 	it("rejects a failed download and does not write the parameter", async () => {
-		const uploadFileStream = jest.fn<ISessionApi["uploadFileStream"]>(
-			async () => {
-				throw new Error("upload called");
-			},
-		);
+		const upload = jest.fn<IFileParameterApi["upload"]>(async () => {
+			throw new Error("upload called");
+		});
 		const body = new ReadableStream<Uint8Array>({
 			start(controller) {
 				controller.enqueue(new Uint8Array([9]));
@@ -1477,7 +1467,7 @@ describe("uploadParameterFile over ToolsApi", () => {
 		const {client, connector, parameter} = await connect({
 			max: 1024,
 			fetchImpl: jest.fn(async () => downloadResponse(500, null, body)),
-			uploadFileStream,
+			upload,
 		});
 
 		await expect(
@@ -1488,11 +1478,78 @@ describe("uploadParameterFile over ToolsApi", () => {
 			}),
 		).rejects.toThrow("File download failed (500).");
 		expect(parameter.state.uiValue).toBe("");
-		expect(uploadFileStream).not.toHaveBeenCalled();
+		expect(upload).not.toHaveBeenCalled();
 		await expect(body.getReader().read()).resolves.toEqual({
 			value: undefined,
 			done: true,
 		});
+		connector.cancel();
+	});
+
+	it("stops reading a download larger than the declared size", async () => {
+		const upload = jest.fn<IFileParameterApi["upload"]>(async () => {
+			throw new Error("upload called");
+		});
+		const cancel = jest.fn();
+		const body = new ReadableStream<Uint8Array>({
+			start(controller) {
+				controller.enqueue(new Uint8Array([1, 2, 3, 4, 5, 6]));
+			},
+			cancel,
+		});
+		const {client, connector, parameter} = await connect({
+			max: 1024,
+			fetchImpl: jest.fn(async () =>
+				downloadResponse(200, "model/gltf-binary", body),
+			),
+			upload,
+		});
+
+		await expect(
+			client.uploadParameterFile({
+				name: "Upload",
+				url: "https://files.example/model.bin",
+				size: 5,
+			}),
+		).rejects.toThrow(
+			"File download is larger than the declared size of 5 bytes.",
+		);
+		expect(parameter.state.uiValue).toBe("");
+		expect(upload).not.toHaveBeenCalled();
+		expect(cancel).toHaveBeenCalled();
+		connector.cancel();
+	});
+
+	it("rejects a download shorter than the declared size", async () => {
+		const upload = jest.fn<IFileParameterApi["upload"]>(async () => {
+			throw new Error("upload called");
+		});
+		const {client, connector, parameter} = await connect({
+			max: 1024,
+			fetchImpl: jest.fn(async () =>
+				downloadResponse(
+					200,
+					"model/gltf-binary",
+					new ReadableStream<Uint8Array>({
+						start(controller) {
+							controller.enqueue(new Uint8Array([1, 2, 3]));
+							controller.close();
+						},
+					}),
+				),
+			),
+			upload,
+		});
+
+		await expect(
+			client.uploadParameterFile({
+				name: "Upload",
+				url: "https://files.example/model.bin",
+				size: 5,
+			}),
+		).rejects.toThrow("File download has 3 bytes, not the declared 5.");
+		expect(parameter.state.uiValue).toBe("");
+		expect(upload).not.toHaveBeenCalled();
 		connector.cancel();
 	});
 });
