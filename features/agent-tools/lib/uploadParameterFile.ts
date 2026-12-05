@@ -1,7 +1,7 @@
 import type {IShapeDiverParameter} from "@AppBuilderLib/entities/parameter/config/parameter";
 import {GenericToolName} from "@AppBuilderLib/features/appbuilder/config/appbuilderagent";
 import {ResParameterType} from "@shapediver/sdk.geometry-api-sdk-v2";
-import type {ISessionApi} from "@shapediver/viewer.session";
+import type {IFileParameterApi, ISessionApi} from "@shapediver/viewer.session";
 import {findParameterByName} from "./findParameterByName";
 
 export type UploadParameterFileDependencies = {
@@ -22,7 +22,6 @@ type UploadParameterFileRequest = {
 	url: string;
 	sessionId?: string;
 	filename?: string;
-	filenameProvided: boolean;
 	size: unknown;
 };
 
@@ -57,13 +56,11 @@ function parseUploadParameterFileRequest(
 	}
 
 	let filename: string | undefined;
-	let filenameProvided = false;
 	if ("filename" in input && input.filename !== undefined) {
 		if (typeof input.filename !== "string") {
 			throw new Error("File upload filename must be a string.");
 		}
 		filename = input.filename;
-		filenameProvided = true;
 	}
 
 	return {
@@ -71,7 +68,6 @@ function parseUploadParameterFileRequest(
 		url,
 		sessionId,
 		filename,
-		filenameProvided,
 		size: input.size,
 	};
 }
@@ -122,7 +118,41 @@ async function downloadFile(url: string): Promise<Response> {
 }
 
 /**
- * Download an https file and upload the body stream to a file parameter.
+ * Body chunks, read no further than the declared size. The upload slot is
+ * an S3 PUT, which needs the length before the body, so the body cannot be
+ * streamed through.
+ */
+async function readBody(
+	body: NonNullable<Response["body"]>,
+	size: number,
+): Promise<BlobPart[]> {
+	const reader = body.getReader();
+	const chunks: BlobPart[] = [];
+	let length = 0;
+	for (;;) {
+		const {done, value} = await reader.read().catch((): never => {
+			throw new Error("File download failed.");
+		});
+		if (done) break;
+		length += value.byteLength;
+		if (length > size) {
+			await reader.cancel().catch(() => undefined);
+			throw new Error(
+				`File download is larger than the declared size of ${size} bytes.`,
+			);
+		}
+		chunks.push(value);
+	}
+	if (length !== size) {
+		throw new Error(
+			`File download has ${length} bytes, not the declared ${size}.`,
+		);
+	}
+	return chunks;
+}
+
+/**
+ * Download an https file and upload it to a file parameter.
  * Stops on the first failure and does not write the parameter value.
  */
 export async function uploadParameterFile(
@@ -175,36 +205,17 @@ export async function uploadParameterFile(
 		throw new Error("File download has no Content-Type.");
 	}
 
-	const body: {
-		stream: ReadableStream<Uint8Array>;
-		size: number;
-		format: string;
-		filename?: string;
-	} = {
-		stream: response.body,
-		size: request.size,
-		format,
-	};
-	if (request.filenameProvided) {
-		body.filename = request.filename;
-	}
-
-	try {
-		const fileId = await session.uploadFileStream(
-			parameter.definition.id,
-			body,
-		);
-		return {fileId};
-	} catch (error) {
-		await response.body.cancel().catch(() => undefined);
-		throw error;
-	}
+	const chunks = await readBody(response.body, request.size);
+	const file = new File(chunks, request.filename ?? "", {type: format});
+	const fileParameter = session.parameters[parameter.definition.id];
+	const fileId = await (fileParameter as IFileParameterApi).upload(file);
+	return {fileId};
 }
 
 /**
  * Media type from a Content-Type header.
  *
- * The geometry upload matches format against the parameter's MIME list.
+ * The session upload matches format against the parameter's MIME list.
  * That list has no parameters, so `text/plain; charset=utf-8` would be
  * rejected even though `text/plain` is allowed.
  */

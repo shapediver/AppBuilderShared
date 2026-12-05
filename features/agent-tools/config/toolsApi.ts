@@ -240,7 +240,10 @@ export type IToolsApiImportModelStateData = IModelStateWireImportData;
 /** Reply from {@link IToolsApi.importModelState}. */
 export type IToolsApiImportModelStateResult = IModelStateWireImportResult;
 
-/** Body of UPLOAD_PARAMETER_FILE. `size` is the declared byte length. */
+/**
+ * Body of UPLOAD_PARAMETER_FILE. `size` is the declared byte length. The
+ * call fails when the download has a different length.
+ */
 export interface IUploadParameterFileData {
 	name: string;
 	url: string;
