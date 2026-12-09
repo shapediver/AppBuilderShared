@@ -91,7 +91,7 @@ jest.mock("../useConvertDraggingData", () => ({
 	useConvertDraggingData: () => mockDraggingData,
 }));
 jest.mock("../useRectangleTransformEvents", () => {
-	const {useState} = jest.requireActual("react");
+	const {useRef, useState} = jest.requireActual("react");
 
 	return {
 		useRectangleTransformEvents: () => {
@@ -99,7 +99,12 @@ jest.mock("../useRectangleTransformEvents", () => {
 				[],
 			);
 
-			return {transformedNodeNames, setTransformedNodeNames};
+			return {
+				transformedNodeNames,
+				setTransformedNodeNames,
+				gestureStartedRef: useRef(false),
+				userMoveRef: useRef(false),
+			};
 		},
 	};
 });

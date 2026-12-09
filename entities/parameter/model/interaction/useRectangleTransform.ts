@@ -24,7 +24,15 @@ import type {
 	ISelectionParameterProps,
 } from "@shapediver/viewer.shared.types";
 import {mat4, vec3} from "gl-matrix";
-import {useCallback, useEffect, useId, useMemo, useRef, useState} from "react";
+import {
+	type MutableRefObject,
+	useCallback,
+	useEffect,
+	useId,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import {resolveExclusive} from "../../lib/exclusive";
 import {useRestrictions} from "../drawing/useRestrictions";
 import {exclusiveSelection} from "./exclusiveSelection";
@@ -102,6 +110,11 @@ export interface IRectangleTransformState {
 	 * is refused (0 unless the parameter is exclusive).
 	 */
 	keptMinimumSelection: number;
+	/**
+	 * Set when a gesture on the rectangle transform moved a node (see
+	 * useRectangleTransformEvents). The owner clears it once it sent the move.
+	 */
+	userMoveRef: MutableRefObject<boolean>;
 }
 
 /**
@@ -238,13 +251,17 @@ export function useRectangleTransform(
 	// scene node ids of the current rectangle transform, mapped to their names
 	const nodeNamesRef = useRef<Map<string, string>>(new Map());
 
-	const {transformedNodeNames, setTransformedNodeNames} =
-		useRectangleTransformEvents(
-			selectedNodeNames,
-			componentId,
-			nodeNamesRef,
-			initialTransformedNodeNames,
-		);
+	const {
+		transformedNodeNames,
+		setTransformedNodeNames,
+		gestureStartedRef,
+		userMoveRef,
+	} = useRectangleTransformEvents(
+		selectedNodeNames,
+		componentId,
+		nodeNamesRef,
+		initialTransformedNodeNames,
+	);
 
 	const selectedNodeNamesRef = useRef(selectedNodeNames);
 	selectedNodeNamesRef.current = selectedNodeNames;
@@ -409,6 +426,7 @@ export function useRectangleTransform(
 		nodeNamesRef,
 		selectionGizmoRef: rectangleTransformRef,
 		createSettings,
+		gestureStartedRef,
 	});
 
 	// use an effect to create the rectangle transform whenever the selected node names change
@@ -446,6 +464,10 @@ export function useRectangleTransform(
 			nodeNamesRef.current = new Map(
 				nodes.map((n) => [n.node.id, n.name]),
 			);
+			// a new gizmo reports its placement before any gesture on it (a
+			// promoted preview keeps the gesture it was promoted in). A move
+			// not sent yet (userMoveRef) is kept.
+			if (!adopted) gestureStartedRef.current = false;
 			const rectangle =
 				adopted ??
 				new RectangleTransform(
@@ -457,7 +479,10 @@ export function useRectangleTransform(
 			if (pausedRef.current) rectangle.pause();
 			// the press which selected the nodes moves them
 			const press = takePendingPress();
-			if (press && !adopted) rectangle.startTranslation(press);
+			// the press which selected the object continues as a move (it sends
+			// no GESTURE_START of this rectangle transform)
+			if (press && !adopted && rectangle.startTranslation(press))
+				gestureStartedRef.current = true;
 			rectangleTransformRef.current = rectangle;
 			createdWhileExecutingRef.current = executing;
 		}
@@ -579,6 +604,7 @@ export function useRectangleTransform(
 		restoreTransformedNodeNames,
 		closeTransform,
 		keptMinimumSelection,
+		userMoveRef,
 	};
 }
 

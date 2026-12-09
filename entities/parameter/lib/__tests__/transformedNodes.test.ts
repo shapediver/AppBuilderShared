@@ -1,4 +1,5 @@
 import {
+	hasLocalTransformationChange,
 	hasLocalTransformationDelta,
 	hasSelectedLocalTransformationDelta,
 	mergeTransformationEvent,
@@ -343,6 +344,53 @@ describe("hasSelectedLocalTransformationDelta", () => {
 					{name: "b", localTransformations: translated},
 				],
 				["b"],
+			),
+		).toBe(true);
+	});
+});
+
+describe("hasLocalTransformationChange", () => {
+	const identityMatrix = matrix(0);
+	const node = (localTransformations?: number[], name = "a") => ({
+		name,
+		transformation: identityMatrix,
+		localTransformations,
+	});
+	const off = (value: number, index = 1) =>
+		identityMatrix.map((v, i) => (i === index ? v + value : v));
+
+	it("is false within the tolerance of the stored matrix", () => {
+		expect(
+			hasLocalTransformationChange(
+				[node(off(2.8e-4))],
+				[node(off(2.8e-4 + 1e-6))],
+			),
+		).toBe(false);
+	});
+
+	it("is true beyond the tolerance of the stored matrix", () => {
+		expect(
+			hasLocalTransformationChange(
+				[node(off(2.8e-4))],
+				[node(off(2.8e-4 + 1e-3))],
+			),
+		).toBe(true);
+	});
+
+	it("compares with the identity when no matrix is stored", () => {
+		expect(hasLocalTransformationChange([], [node(off(1e-6))])).toBe(false);
+		expect(hasLocalTransformationChange([], [node(matrix(5))])).toBe(true);
+	});
+
+	it("skips a node without a local transformation", () => {
+		expect(hasLocalTransformationChange([], [node(undefined)])).toBe(false);
+	});
+
+	it("compares by name", () => {
+		expect(
+			hasLocalTransformationChange(
+				[node(matrix(5), "b")],
+				[node(matrix(5), "a")],
 			),
 		).toBe(true);
 	});

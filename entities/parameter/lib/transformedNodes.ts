@@ -147,3 +147,24 @@ export const mergeTransformationEvent = (
 	});
 	return result;
 };
+
+/**
+ * Whether a merged matrix change moved a node: the local transformation of a
+ * node differs from the one stored before (the identity when none is stored)
+ * by more than rounding errors. A gesture which ends where it started
+ * (a click) reports the stored matrix again.
+ */
+export const hasLocalTransformationChange = (
+	before: readonly TransformedNode[],
+	after: readonly TransformedNode[],
+): boolean =>
+	after.some((node) => {
+		if (!isMatrix(node.localTransformations)) return false;
+		const stored = before.find(
+			(b) => b.name === node.name,
+		)?.localTransformations;
+		return !isClose(
+			node.localTransformations,
+			isMatrix(stored) ? stored : Array.from(IDENTITY),
+		);
+	});
