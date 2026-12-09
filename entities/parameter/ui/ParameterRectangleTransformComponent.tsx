@@ -129,7 +129,6 @@ export default function ParameterRectangleTransformComponent(
 		executing,
 		busy,
 		cancelPendingChange,
-		setOnSendCallback,
 	} = useParameterComponentCommons<string>(props);
 
 	const {namespace} = props;
@@ -229,7 +228,7 @@ export default function ParameterRectangleTransformComponent(
 		restoreTransformedNodeNames,
 		closeTransform,
 		keptMinimumSelection,
-		gestureStartedRef,
+		userMoveRef,
 	} = useRectangleTransform(
 		sessionDependencies,
 		viewportId,
@@ -371,8 +370,10 @@ export default function ParameterRectangleTransformComponent(
 			automaticSceneUpdate &&
 			!ownCommit &&
 			commitEffectMountedRef.current
-		)
+		) {
 			cancelPendingChange();
+			userMoveRef.current = false;
+		}
 		commitEffectMountedRef.current = true;
 		setParsedCommitValue(structuredClone(parsed));
 		// the scene shows the newer transformation: the local state is kept
@@ -525,6 +526,7 @@ export default function ParameterRectangleTransformComponent(
 		if (!automaticSceneUpdate || !effectiveRectangleActive) return;
 		if (!hasSelectedLocalTransformation) {
 			movedWhileExecutingRef.current = false;
+			userMoveRef.current = false;
 			return;
 		}
 		if (executing) {
@@ -538,22 +540,18 @@ export default function ParameterRectangleTransformComponent(
 		// Only a move of the user is sent: a gizmo created again on the updated
 		// nodes may report a local matrix off the identity by more than the
 		// tolerance (e.g. on text clipped at the edge of a face), and sending it
-		// would recompute the model and create the gizmo again, endlessly.
-		if (!gestureStartedRef.current) return;
+		// would recompute the model and create the gizmo again, endlessly. The
+		// hook sets the flag when the matrix change ending a gesture moved a node; it is consumed here.
+		if (!userMoveRef.current) return;
+		userMoveRef.current = false;
 		changeValue(transformedNodeNames, automaticSceneUpdateTimeout);
 	}, [transformedNodeNames, selectedNodeNames, executing]);
-
-	// a sent move is done: the next automatic update needs a new gesture
-	useEffect(() => {
-		setOnSendCallback(() => {
-			gestureStartedRef.current = false;
-		});
-	}, [setOnSendCallback, gestureStartedRef]);
 
 	// Clear: the committed transformations are undone (the parameter is reset
 	// to its default value and executed), a pending transformation is dropped.
 	const clearTransformation = useCallback(() => {
 		if (automaticSceneUpdate) cancelPendingChange();
+		userMoveRef.current = false;
 		sentValuesRef.current.clear();
 		if (parsedCommitValue.length === 0) {
 			// nothing is committed: only the pending transformation is undone
@@ -789,7 +787,10 @@ export default function ParameterRectangleTransformComponent(
 			{definition && (
 				<ParameterResetRow
 					show={showReset}
-					onClick={resetToDefault}
+					onClick={() => {
+						userMoveRef.current = false;
+						resetToDefault();
+					}}
 					disabled={disabled}
 				>
 					{effectiveRectangleActive ? contentActive : contentInactive}

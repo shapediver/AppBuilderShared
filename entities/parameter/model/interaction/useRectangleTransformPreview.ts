@@ -63,6 +63,7 @@ export function useRectangleTransformPreview({
 	nodeNamesRef,
 	selectionGizmoRef,
 	createSettings,
+	gestureStartedRef,
 }: {
 	enabled: boolean;
 	hidden: boolean;
@@ -78,6 +79,12 @@ export function useRectangleTransformPreview({
 	/** The gizmo of the current selection, replaced by a promoted preview. */
 	selectionGizmoRef: MutableRefObject<RectangleTransform | undefined>;
 	createSettings: (nodes: ITreeNode[]) => RectangleTransformSettings;
+	/**
+	 * Set while a gesture is in progress. The placement the promotion
+	 * reports (synchronously) is not a move of the user: it is cleared
+	 * during the promotion.
+	 */
+	gestureStartedRef?: MutableRefObject<boolean>;
 }): {
 	/** The preview gizmo a press selected, if it was on these nodes. */
 	takeAdopted: (selectedNodesKey: string) => RectangleTransform | undefined;
@@ -182,6 +189,9 @@ export function useRectangleTransformPreview({
 				const preview = previewRef.current;
 				if (event.id !== previewId || !preview) return;
 				previewRef.current = undefined;
+				// the placement matrix change of the promotion is emitted
+				// synchronously and is not a move of the user
+				if (gestureStartedRef) gestureStartedRef.current = false;
 				adoptExclusivePreview({
 					nodeNamesRef,
 					selectionGizmo: selectionGizmoRef.current,
@@ -195,6 +205,7 @@ export function useRectangleTransformPreview({
 						selectionGizmoRef.current = undefined;
 					},
 				});
+				if (gestureStartedRef) gestureStartedRef.current = true;
 				adoptedRef.current?.rectangle.close();
 				adoptedRef.current = {
 					rectangle: preview.rectangle,

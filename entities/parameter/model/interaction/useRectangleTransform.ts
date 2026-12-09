@@ -111,10 +111,10 @@ export interface IRectangleTransformState {
 	 */
 	keptMinimumSelection: number;
 	/**
-	 * Whether a gesture started on the rectangle transform since the owner
-	 * reset the flag (see useRectangleTransformEvents).
+	 * Set when a gesture on the rectangle transform moved a node (see
+	 * useRectangleTransformEvents). The owner clears it once it sent the move.
 	 */
-	gestureStartedRef: MutableRefObject<boolean>;
+	userMoveRef: MutableRefObject<boolean>;
 }
 
 /**
@@ -251,13 +251,17 @@ export function useRectangleTransform(
 	// scene node ids of the current rectangle transform, mapped to their names
 	const nodeNamesRef = useRef<Map<string, string>>(new Map());
 
-	const {transformedNodeNames, setTransformedNodeNames, gestureStartedRef} =
-		useRectangleTransformEvents(
-			selectedNodeNames,
-			componentId,
-			nodeNamesRef,
-			initialTransformedNodeNames,
-		);
+	const {
+		transformedNodeNames,
+		setTransformedNodeNames,
+		gestureStartedRef,
+		userMoveRef,
+	} = useRectangleTransformEvents(
+		selectedNodeNames,
+		componentId,
+		nodeNamesRef,
+		initialTransformedNodeNames,
+	);
 
 	const selectedNodeNamesRef = useRef(selectedNodeNames);
 	selectedNodeNamesRef.current = selectedNodeNames;
@@ -422,6 +426,7 @@ export function useRectangleTransform(
 		nodeNamesRef,
 		selectionGizmoRef: rectangleTransformRef,
 		createSettings,
+		gestureStartedRef,
 	});
 
 	// use an effect to create the rectangle transform whenever the selected node names change
@@ -459,6 +464,10 @@ export function useRectangleTransform(
 			nodeNamesRef.current = new Map(
 				nodes.map((n) => [n.node.id, n.name]),
 			);
+			// a new gizmo reports its placement before any gesture on it (a
+			// promoted preview keeps the gesture it was promoted in). A move
+			// not sent yet (userMoveRef) is kept.
+			if (!adopted) gestureStartedRef.current = false;
 			const rectangle =
 				adopted ??
 				new RectangleTransform(
@@ -595,7 +604,7 @@ export function useRectangleTransform(
 		restoreTransformedNodeNames,
 		closeTransform,
 		keptMinimumSelection,
-		gestureStartedRef,
+		userMoveRef,
 	};
 }
 
