@@ -24,7 +24,15 @@ import type {
 	ISelectionParameterProps,
 } from "@shapediver/viewer.shared.types";
 import {mat4, vec3} from "gl-matrix";
-import {useCallback, useEffect, useId, useMemo, useRef, useState} from "react";
+import {
+	type MutableRefObject,
+	useCallback,
+	useEffect,
+	useId,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import {resolveExclusive} from "../../lib/exclusive";
 import {useRestrictions} from "../drawing/useRestrictions";
 import {exclusiveSelection} from "./exclusiveSelection";
@@ -102,6 +110,11 @@ export interface IRectangleTransformState {
 	 * is refused (0 unless the parameter is exclusive).
 	 */
 	keptMinimumSelection: number;
+	/**
+	 * Whether a gesture started on the rectangle transform since the owner
+	 * reset the flag (see useRectangleTransformEvents).
+	 */
+	gestureStartedRef: MutableRefObject<boolean>;
 }
 
 /**
@@ -238,7 +251,7 @@ export function useRectangleTransform(
 	// scene node ids of the current rectangle transform, mapped to their names
 	const nodeNamesRef = useRef<Map<string, string>>(new Map());
 
-	const {transformedNodeNames, setTransformedNodeNames} =
+	const {transformedNodeNames, setTransformedNodeNames, gestureStartedRef} =
 		useRectangleTransformEvents(
 			selectedNodeNames,
 			componentId,
@@ -457,7 +470,10 @@ export function useRectangleTransform(
 			if (pausedRef.current) rectangle.pause();
 			// the press which selected the nodes moves them
 			const press = takePendingPress();
-			if (press && !adopted) rectangle.startTranslation(press);
+			// the press which selected the object continues as a move (it sends
+			// no GESTURE_START of this rectangle transform)
+			if (press && !adopted && rectangle.startTranslation(press))
+				gestureStartedRef.current = true;
 			rectangleTransformRef.current = rectangle;
 			createdWhileExecutingRef.current = executing;
 		}
@@ -579,6 +595,7 @@ export function useRectangleTransform(
 		restoreTransformedNodeNames,
 		closeTransform,
 		keptMinimumSelection,
+		gestureStartedRef,
 	};
 }
 

@@ -46,6 +46,15 @@ export function useRectangleTransformEvents(
 			localTransformations?: number[];
 		}[],
 	) => void;
+	/**
+	 * Whether a gesture started on the rectangle transform (a press on its
+	 * handles or objects) since the flag was last reset. A matrix change
+	 * without a gesture is not a move of the user: a rectangle transform
+	 * created again on updated nodes may report a matrix off the identity by
+	 * rounding errors (SS-10747). The owner resets the flag once it sent the
+	 * move.
+	 */
+	gestureStartedRef: MutableRefObject<boolean>;
 } {
 	// state for the transformed node names
 	const [transformedNodeNames, setTransformedNodeNames] = useState<
@@ -97,9 +106,32 @@ export function useRectangleTransformEvents(
 		};
 	}, [selectedNodeNames, componentId, nodeNamesRef]);
 
+	const gestureStartedRef = useRef(false);
+	useEffect(() => {
+		const token = addListener(
+			EVENTTYPE_TRANSFORMATION_TOOLS.GESTURE_START,
+			(e) => {
+				const gestureEvent =
+					e as EventResponseMapping[EVENTTYPE_TRANSFORMATION_TOOLS.GESTURE_START];
+				// a gesture on the preview promotes it to this rectangle
+				// transform (see useRectangleTransformPreview)
+				if (
+					gestureEvent.type === "rectangleTransform" &&
+					(gestureEvent.id === componentId ||
+						gestureEvent.id === `${componentId}-preview`)
+				)
+					gestureStartedRef.current = true;
+			},
+		);
+		return () => {
+			removeListener(token);
+		};
+	}, [componentId]);
+
 	return {
 		transformedNodeNames,
 		setTransformedNodeNames,
+		gestureStartedRef,
 	};
 }
 

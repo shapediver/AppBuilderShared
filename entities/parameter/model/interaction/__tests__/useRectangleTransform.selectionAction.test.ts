@@ -99,7 +99,11 @@ jest.mock("../useRectangleTransformEvents", () => {
 				[],
 			);
 
-			return {transformedNodeNames, setTransformedNodeNames};
+			return {
+				transformedNodeNames,
+				setTransformedNodeNames,
+				gestureStartedRef: {current: false},
+			};
 		},
 	};
 });
