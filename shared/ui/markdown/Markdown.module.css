@@ -1,11 +1,30 @@
-.listItem {
-	max-width: calc(100% - 1.5em);
-}
-
 .markdownNormalize {
 	font-weight: normal;
+	overflow-wrap: anywhere;
 
 	p:last-child {
 		margin-bottom: 0 !important;
+	}
+
+	th,
+	td {
+		overflow-wrap: normal;
+	}
+
+	pre {
+		overflow-x: auto;
+		max-width: 100%;
+	}
+
+	/* Mantine sizes the list item wrapper and label to their content. Fill the
+	   li width and cap the label so a nested pre or table scrolls instead of
+	   widening the item. */
+	:global(.mantine-List-itemWrapper) {
+		display: flex;
+		max-width: 100%;
+	}
+
+	:global(.mantine-List-itemLabel) {
+		max-width: 100%;
 	}
 }
