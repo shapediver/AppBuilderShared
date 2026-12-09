@@ -321,8 +321,9 @@ export default function AppBuilderAgentWidgetView(
 										w="100%"
 										wrap="nowrap"
 										align="start"
+										miw={0}
 									>
-										<Paper withBorder={false}>
+										<Paper withBorder={false} miw={0}>
 											{typeof message.content ===
 											"string" ? (
 												<MarkdownWidgetComponent

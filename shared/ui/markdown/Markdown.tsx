@@ -289,12 +289,20 @@ export default function Markdown(props: MarkdownProps) {
 			li(props) {
 				const {...rest} = props;
 
-				return <List.Item {...rest} className={classes.listItem} />;
+				return <List.Item {...rest} />;
 			},
 			table(props) {
 				const {...rest} = props;
 
-				return <Table {...rest} {...styleProps} />;
+				return (
+					<Table.ScrollContainer
+						type="native"
+						minWidth={0}
+						{...styleProps}
+					>
+						<Table {...rest} />
+					</Table.ScrollContainer>
+				);
 			},
 			thead(props) {
 				const {...rest} = props;
