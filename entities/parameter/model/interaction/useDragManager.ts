@@ -1,4 +1,7 @@
-import {parseInteractionEffect} from "@AppBuilderLib/shared/lib/interactionEffects";
+import {
+	isSameInteractionEffect,
+	parseInteractionEffect,
+} from "@AppBuilderLib/shared/lib/interactionEffects";
 import {
 	DragManager,
 	IInteractionEffect,
@@ -144,7 +147,7 @@ export function useDragManager(
 				} else {
 					const newEffect = e as IInteractionEffect;
 					setDraggingEffect((prev) =>
-						JSON.stringify(prev) === JSON.stringify(newEffect)
+						isSameInteractionEffect(prev, newEffect)
 							? prev
 							: newEffect,
 					);
@@ -186,7 +189,7 @@ export function useDragManager(
 				} else {
 					const newEffect = e as IInteractionEffect;
 					setAvailableEffect((prev) =>
-						JSON.stringify(prev) === JSON.stringify(newEffect)
+						isSameInteractionEffect(prev, newEffect)
 							? prev
 							: newEffect,
 					);
