@@ -52,6 +52,7 @@ export const isSameInteractionEffect = (a: unknown, b: unknown): boolean => {
 			? JSON.stringify([
 					"materialMerge",
 					(effect as IMaterialMergeEffect).definition,
+					Object.keys((effect as IMaterialMergeEffect).maps).sort(),
 				])
 			: JSON.stringify(effect);
 

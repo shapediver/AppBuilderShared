@@ -193,6 +193,13 @@ describe("parseInteractionEffect", () => {
 			expect(isSameInteractionEffect(first, second)).toBe(true);
 			expect(isSameInteractionEffect(first, other)).toBe(false);
 			expect(isSameInteractionEffect(undefined, first)).toBe(false);
+			// A map that failed to load before and loads now is a change.
+			expect(
+				isSameInteractionEffect(
+					{...(first as object), maps: {}},
+					first,
+				),
+			).toBe(false);
 			expect(
 				isSameInteractionEffect({type: "pulse"}, {type: "pulse"}),
 			).toBe(true);
