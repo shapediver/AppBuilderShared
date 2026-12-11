@@ -12,15 +12,13 @@ import {Logger} from "@AppBuilderLib/shared/lib/logger";
 import Icon from "@AppBuilderLib/shared/ui/icon/Icon";
 import TextWeighted from "@AppBuilderLib/shared/ui/text/TextWeighted";
 import {Button, Group, Loader, Stack, Text, useProps} from "@mantine/core";
-import {
-	calculateCombinedDraggedNodes,
-	IInteractionEffect,
-} from "@shapediver/viewer.features.interaction";
+import {calculateCombinedDraggedNodes} from "@shapediver/viewer.features.interaction";
 import {
 	DraggingParameterValue,
 	IDraggingParameterProps,
 	validateDraggingParameterSettings,
 } from "@shapediver/viewer.session";
+import type {InteractionEffect} from "@shapediver/viewer.shared.types";
 import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {
 	defaultPropsParameterWrapper,
@@ -78,19 +76,19 @@ const defaultStyleProps: StyleProps = {
 		color: "#9e27d8",
 		intensity: 1,
 		pulseSpeed: 0.75,
-	} as IInteractionEffect,
+	} as InteractionEffect,
 	availableColor: {
 		type: "pulse",
 		color: "#ffffff",
 		intensity: 0.25,
 		pulseSpeed: 0.75,
-	} as IInteractionEffect,
+	} as InteractionEffect,
 	hoverColor: {
 		type: "pulse",
 		color: "#ffffff",
 		intensity: 0.75,
 		pulseSpeed: 1.75,
-	} as IInteractionEffect,
+	} as InteractionEffect,
 };
 
 /**
