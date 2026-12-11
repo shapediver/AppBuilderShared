@@ -22,12 +22,12 @@ import {
 	Text,
 	useProps,
 } from "@mantine/core";
-import {IInteractionEffect} from "@shapediver/viewer.features.interaction";
 import {
 	GumballTransformParameterValue,
 	IGumballTransformParameterProps,
 	validateGumballTransformParameterSettings,
 } from "@shapediver/viewer.session";
+import type {InteractionEffect} from "@shapediver/viewer.shared.types";
 import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {
 	defaultPropsParameterWrapper,
@@ -88,19 +88,19 @@ const defaultStyleProps: StyleProps = {
 		color: "#0d44f0",
 		intensity: 1,
 		pulseSpeed: 0.75,
-	} as IInteractionEffect,
+	} as InteractionEffect,
 	availableColor: {
 		type: "pulse",
 		color: "#ffffff",
 		intensity: 0.25,
 		pulseSpeed: 0.75,
-	} as IInteractionEffect,
+	} as InteractionEffect,
 	hoverColor: {
 		type: "pulse",
 		color: "#ffffff",
 		intensity: 0.75,
 		pulseSpeed: 1.75,
-	} as IInteractionEffect,
+	} as InteractionEffect,
 };
 
 /**

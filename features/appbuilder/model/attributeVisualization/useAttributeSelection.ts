@@ -2,16 +2,14 @@ import {useSelection} from "@AppBuilderLib/entities/parameter/model/interaction/
 import {useShapeDiverStoreInteractionRequestManagement} from "@AppBuilderLib/entities/parameter/model/useShapeDiverStoreInteractionRequestManagement";
 import {useShapeDiverStoreSession} from "@AppBuilderLib/entities/session/model/useShapeDiverStoreSession";
 import {IAttributeDefinition} from "@AppBuilderLib/widgets/appbuilder/ui/AppBuilderAttributeVisualizationWidgetComponent";
-import {
-	getNodesByName,
-	IInteractionEffect,
-} from "@shapediver/viewer.features.interaction";
+import {getNodesByName} from "@shapediver/viewer.features.interaction";
 import {
 	ISDTFAttributeData,
 	ITreeNode,
 	SDTFItemData,
 	SessionApiData,
 } from "@shapediver/viewer.session";
+import type {InteractionEffect} from "@shapediver/viewer.shared.types";
 import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 
 export type AttributeSelectionData = {
@@ -167,14 +165,14 @@ export default function useAttributeSelection(
 				color: "#ffffff",
 				intensity: 0.75,
 				pulseSpeed: 1.75,
-			} as IInteractionEffect,
+			} as InteractionEffect,
 			deselectOnEmpty: true,
 			selectionColor: {
 				type: "pulse",
 				color: "#0d44f0",
 				intensity: 1,
 				pulseSpeed: 0.75,
-			} as IInteractionEffect,
+			} as InteractionEffect,
 		};
 	}, [nameFilter]);
 
