@@ -73,9 +73,24 @@ describe("IAppBuilder.sessions schema", () => {
 		expect(result.success).toBe(false);
 	});
 
+	it("accepts a name and transformations on a session", () => {
+		const result = validateAppBuilder(
+			layout([
+				{
+					sessionId: "secondary",
+					name: "chairs",
+					transformations: [
+						[1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+					],
+				},
+			]),
+		);
+		expect(result.success).toBe(true);
+	});
+
 	it("rejects instance-only keys on a session", () => {
 		const result = validateAppBuilder(
-			layout([{sessionId: "secondary", transformations: [[1]]}]),
+			layout([{sessionId: "secondary", outputActions: []}]),
 		);
 		expect(result.success).toBe(false);
 	});
