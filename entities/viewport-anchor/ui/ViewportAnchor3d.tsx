@@ -234,12 +234,15 @@ export default function ViewportAnchor3d(
 			create,
 			update,
 		});
+		// The anchor changes only the data of the root: a new version of
+		// every node (the default) makes the viewer convert the whole scene
+		// again, which rebuilds every material in the attribute visualization.
 		sceneTree.root.addData(anchorData);
-		sceneTree.root.updateVersion();
+		sceneTree.root.updateVersion(false, false);
 
 		return () => {
 			sceneTree.root.removeData(anchorData);
-			sceneTree.root.updateVersion();
+			sceneTree.root.updateVersion(false, false);
 		};
 	}, [
 		canvas,
