@@ -1,4 +1,7 @@
-import {parseInteractionEffect} from "@AppBuilderLib/shared/lib/interactionEffects";
+import {
+	isSameInteractionEffect,
+	parseInteractionEffect,
+} from "@AppBuilderLib/shared/lib/interactionEffects";
 import {
 	IInteractionEffect,
 	InteractionEngine,
@@ -208,7 +211,7 @@ export function useSelectManager(
 				} else {
 					const newEffect = e as IInteractionEffect;
 					setSelectionEffect((prev) =>
-						JSON.stringify(prev) === JSON.stringify(newEffect)
+						isSameInteractionEffect(prev, newEffect)
 							? prev
 							: newEffect,
 					);
@@ -251,7 +254,7 @@ export function useSelectManager(
 				} else {
 					const newEffect = e as IInteractionEffect;
 					setAvailableEffect((prev) =>
-						JSON.stringify(prev) === JSON.stringify(newEffect)
+						isSameInteractionEffect(prev, newEffect)
 							? prev
 							: newEffect,
 					);

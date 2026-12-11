@@ -1,4 +1,7 @@
-import {parseInteractionEffect} from "@AppBuilderLib/shared/lib/interactionEffects";
+import {
+	isSameInteractionEffect,
+	parseInteractionEffect,
+} from "@AppBuilderLib/shared/lib/interactionEffects";
 import {
 	HoverManager,
 	IInteractionEffect,
@@ -106,7 +109,7 @@ export function useHoverManager(
 				} else {
 					const newEffect = e as IInteractionEffect;
 					setHoverEffect((prev) =>
-						JSON.stringify(prev) === JSON.stringify(newEffect)
+						isSameInteractionEffect(prev, newEffect)
 							? prev
 							: newEffect,
 					);
