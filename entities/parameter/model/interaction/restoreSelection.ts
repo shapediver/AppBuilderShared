@@ -16,8 +16,8 @@ import type {IUseNodeInteractionDataResult} from "./useNodeInteractionData";
  * API: output.node lags behind the output update callback which adds the
  * interaction data, traversing it would miss the new nodes after an update.
  *
- * If the nodes currently selected by the manager are known and, compared as
- * sets (duplicate names count once), are exactly the nodes to select, and the
+ * If the nodes currently selected by the manager are known and are exactly the
+ * nodes to select, in the same order (duplicate names count once), and the
  * select state is set on the interaction data the viewer would use for
  * componentId (the first select-capable one that is unrestricted or restricted
  * to componentId; none found counts as not set), nothing is done: deselecting and
@@ -66,13 +66,13 @@ export const restoreSelection = (
 		if (!stateData?.interactionStates.select) allFlagsSet = false;
 	}
 
-	// the manager already has exactly this selection (compared as sets)
+	// the manager already has exactly this selection in this order: the order
+	// is the pick order of a multi selection, which the next click builds on.
 	if (
 		allFlagsSet &&
 		currentSelection &&
-		new Set(currentSelection).size === targetNodes.length &&
-		targetNodes.every((node) => currentSelection.includes(node)) &&
-		currentSelection.every((node) => targetNodes.includes(node))
+		currentSelection.length === targetNodes.length &&
+		targetNodes.every((node, index) => currentSelection[index] === node)
 	)
 		return;
 

@@ -48,20 +48,23 @@ const getNodeNames = (
 	selected: ITreeNode[],
 	strictNaming: boolean,
 ) => {
-	const nodeNames = [];
+	const nodeNames: string[] = [];
 
-	for (const sessionId in patterns.outputPatterns) {
-		const pattern = patterns.outputPatterns[sessionId];
-		nodeNames.push(
-			...matchNodesWithPatterns(pattern, selected, strictNaming),
-		);
-	}
+	// names follow the order of the selected nodes (the pick order)
+	for (const node of selected) {
+		for (const sessionId in patterns.outputPatterns) {
+			const pattern = patterns.outputPatterns[sessionId];
+			nodeNames.push(
+				...matchNodesWithPatterns(pattern, [node], strictNaming),
+			);
+		}
 
-	if (patterns.instancePatterns) {
-		const pattern = patterns.instancePatterns;
-		nodeNames.push(
-			...matchNodesWithPatterns(pattern, selected, strictNaming),
-		);
+		if (patterns.instancePatterns) {
+			const pattern = patterns.instancePatterns;
+			nodeNames.push(
+				...matchNodesWithPatterns(pattern, [node], strictNaming),
+			);
+		}
 	}
 
 	return nodeNames;
