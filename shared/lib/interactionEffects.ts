@@ -71,12 +71,14 @@ export const isSameInteractionEffect = (a: unknown, b: unknown): boolean => {
  * A material definition with `merge: true` (exactly boolean true) is not turned
  * into a material. A merge effect with the loaded maps is returned instead, so
  * the viewer applies only the given properties onto each object's own material.
- * The definition still needs a valid material `type` (e.g. "standard") to be
- * recognized as a material; the viewer then ignores the type and keeps each
- * object's own material type.
+ * For a merge definition `type` is optional and ignored: it may be missing or
+ * a material type (e.g. "standard"), and the viewer keeps each object's own
+ * material type. A merge definition with type "outline" or "pulse" is still
+ * handled as that effect.
  * This needs Viewer 3.23.2 or later. With an older Viewer a warning is logged
- * once per definition and the definition is turned into a material as if
- * `merge` was not set (replace).
+ * once per definition and a definition with a material `type` is turned into a
+ * material as if `merge` was not set (replace). Without `type`, `undefined` is
+ * returned so the caller uses its default effect.
  */
 export const parseInteractionEffect = async (
 	effect?:
@@ -95,8 +97,18 @@ export const parseInteractionEffect = async (
 		});
 	} else if (
 		typeof effect === "object" &&
-		Object.values(MATERIAL_TYPE).includes(effect.type as MATERIAL_TYPE)
+		((effect as {merge?: unknown}).merge === true
+			? effect.type === undefined ||
+				Object.values(MATERIAL_TYPE).includes(
+					effect.type as MATERIAL_TYPE,
+				)
+			: Object.values(MATERIAL_TYPE).includes(
+					effect.type as MATERIAL_TYPE,
+				))
 	) {
+		const hasType = Object.values(MATERIAL_TYPE).includes(
+			effect.type as MATERIAL_TYPE,
+		);
 		if (
 			(effect as {merge?: unknown}).merge === true &&
 			!viewerSupportsMerge()
@@ -105,9 +117,11 @@ export const parseInteractionEffect = async (
 			if (!reportedUnsupportedMerge.has(stringified)) {
 				reportedUnsupportedMerge.add(stringified);
 				Logger.warn(
-					`Interaction effect ${stringified} uses "merge", which needs Viewer 3.23.2 or later. The material is replaced instead.`,
+					`Interaction effect ${stringified} uses "merge", which needs Viewer 3.23.2 or later. ${hasType ? "The material is replaced instead." : "The default effect is used instead."}`,
 				);
 			}
+			// without a material type there is nothing to replace with
+			if (!hasType) return undefined;
 		} else if ((effect as {merge?: unknown}).merge === true) {
 			// merge: only the given properties are applied onto each object's material
 			const definition =
