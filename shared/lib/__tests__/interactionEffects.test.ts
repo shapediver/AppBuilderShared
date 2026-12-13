@@ -182,6 +182,45 @@ describe("parseInteractionEffect", () => {
 			}
 		});
 
+		it("accepts a merge definition without a type", async () => {
+			const definition = {merge: true, alphaMode: "opaque"};
+			expect(await parseInteractionEffect(definition as never)).toEqual({
+				type: "materialMerge",
+				definition,
+				maps: {},
+			});
+			expect(createMaterialDataFromDefinition).not.toHaveBeenCalled();
+			expect(warn).not.toHaveBeenCalled();
+		});
+
+		it("warns once and returns undefined for a type-less merge without Viewer support", async () => {
+			const supported = interactionMock.isMaterialMergeEffect;
+			delete interactionMock.isMaterialMergeEffect;
+			try {
+				const definition = {
+					merge: true,
+					alphaMode: "opaque",
+					note: "x",
+				};
+				for (let i = 0; i < 2; i++) {
+					expect(
+						await parseInteractionEffect(definition as never),
+					).toBeUndefined();
+				}
+				expect(createMaterialDataFromDefinition).not.toHaveBeenCalled();
+				expect(warn).toHaveBeenCalledTimes(1);
+				expect(warn.mock.calls[0][0]).toContain("needs Viewer");
+			} finally {
+				interactionMock.isMaterialMergeEffect = supported;
+			}
+		});
+
+		it("keeps a pulse effect that has merge: true", async () => {
+			const pulse = {merge: true, type: "pulse", color: "#fff"};
+			expect(await parseInteractionEffect(pulse as never)).toBe(pulse);
+			expect(warn).not.toHaveBeenCalled();
+		});
+
 		it("compares merge effects by definition", async () => {
 			const a = {type: "standard", merge: true, map: "a.png"};
 			const first = await parseInteractionEffect({...a} as never);
