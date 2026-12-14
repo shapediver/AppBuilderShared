@@ -1,5 +1,4 @@
 import {
-	InteractionData,
 	MultiSelectManager,
 	SelectManager,
 } from "@shapediver/viewer.features.interaction";
@@ -8,6 +7,7 @@ import type {ISelectionParameterProps} from "@shapediver/viewer.shared.types";
 import {vec3} from "gl-matrix";
 import React, {useCallback, useEffect, useId, useMemo} from "react";
 import {resolveSelectionInteractionFlags} from "./resolveSelectionInteractionFlags";
+import {restoreSelection} from "./restoreSelection";
 import {useCreateNameFilterPattern} from "./useCreateNameFilterPattern";
 import {useHoverManager} from "./useHoverManager";
 import {
@@ -20,6 +20,7 @@ import {
 	ISelectionState,
 	useSelectManagerEvents,
 } from "./useSelectManagerEvents";
+import {useTrackedManagerSelection} from "./useTrackedManagerSelection";
 
 // #region Functions (1)
 
@@ -116,6 +117,10 @@ export function useSelection(
 	useEffect(() => {
 		selectManagerRef.current = selectManager;
 	}, [selectManager]);
+
+	// SS-10884: track what each manager instance has selected, so restoring
+	// does not re-apply a selection the manager already holds.
+	const getTrackedSelection = useTrackedManagerSelection(componentId);
 
 	// store the removeAvailableEffectsForNodes callback in a ref
 	const removeAvailableEffectsRef = React.useRef<
@@ -373,13 +378,17 @@ export function useSelection(
 		if (!selectManager) return;
 		if (selectedNodeNames.length === 0) return;
 
+		// SS-10884: a click already selected the node in the manager; re-applying
+		// it would emit OFF/ON pairs to listeners, so pass what it has selected.
 		restoreSelection(
 			availableNodeNames,
 			componentId,
 			selectManager,
 			selectedNodeNames,
+			getTrackedSelection(selectManager),
 		);
 	}, [
+		getTrackedSelection,
 		componentId,
 		selectManager,
 		availableNodeNames,
@@ -435,14 +444,20 @@ export function useSelection(
 					manager.deselectAll();
 				return;
 			}
-			restoreSelection(availableNodeNames, componentId, manager, names);
+			restoreSelection(
+				availableNodeNames,
+				componentId,
+				manager,
+				names,
+				getTrackedSelection(manager),
+			);
 		},
 		[
 			availableNodeNames,
 			componentId,
 			setSelectedNodeNames,
 			selectManager,
-			restoreSelection,
+			getTrackedSelection,
 		],
 	);
 
@@ -470,49 +485,5 @@ export function useSelection(
 		componentId,
 	};
 }
-
-/**
- * Restore the selection status: the candidate nodes (the nodes the interaction
- * data was added to, see useNodesInteractionData) whose names are selected are
- * selected, all others are deselected.
- *
- * The candidates are used instead of traversing the output nodes of the session
- * API: output.node lags behind the output update callback which adds the
- * interaction data, traversing it would miss the new nodes after an update.
- *
- * @param availableNodeNames The candidate nodes per output/instance.
- * @param componentId
- * @param selectManager
- * @param selectedNodeNames
- */
-const restoreSelection = (
-	availableNodeNames: {[key: string]: IUseNodeInteractionDataResult},
-	componentId: string,
-	selectManager?: SelectManager | MultiSelectManager,
-	selectedNodeNames: string[] = [],
-) => {
-	if (!selectManager) return;
-
-	// deselect the nodes selected by this manager
-	if (selectManager instanceof SelectManager) selectManager.deselect();
-	else selectManager.deselectAll();
-
-	const candidates = Object.values(availableNodeNames).flat();
-	for (const name of selectedNodeNames) {
-		const candidate = candidates.find((c) => c.name === name);
-		if (!candidate) continue;
-		const hasInteractionData = candidate.node.data.some(
-			(data) =>
-				data instanceof InteractionData &&
-				data.restrictedManagers.includes(componentId),
-		);
-		if (hasInteractionData)
-			selectManager.select({
-				distance: 1,
-				point: vec3.create(),
-				node: candidate.node,
-			});
-	}
-};
 
 // #endregion Functions (1)
