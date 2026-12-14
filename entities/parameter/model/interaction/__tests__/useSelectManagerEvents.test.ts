@@ -1,10 +1,16 @@
 /**
  * @jest-environment jsdom
  */
-import {SelectManager} from "@shapediver/viewer.features.interaction";
+import {
+	InteractionData,
+	MultiSelectManager,
+	SelectManager,
+} from "@shapediver/viewer.features.interaction";
 import {act, renderHook} from "@testing-library/react";
+import {restoreSelection} from "../restoreSelection";
 import type {IUseCreateNameFilterPatternResult} from "../useCreateNameFilterPattern";
 import {useSelectManagerEvents} from "../useSelectManagerEvents";
+import {useTrackedManagerSelection} from "../useTrackedManagerSelection";
 
 type Listener = (event: unknown) => void;
 const mockListeners = new Map<string, Map<string, Listener>>();
@@ -34,8 +40,22 @@ jest.mock(
 	() => ({
 		SelectManager: class {},
 		MultiSelectManager: class {},
-		matchNodesWithPatterns: (_pattern: unknown, nodes: {name: string}[]) =>
-			nodes.map((node) => node.name),
+		InteractionData: class {
+			restrictedManagers: string[] = [];
+			interactionStates = {select: false};
+			interactionTypes = {select: true};
+		},
+		// a pattern with `names` matches only those nodes, one without matches all
+		matchNodesWithPatterns: (
+			pattern: {names?: string[]},
+			nodes: {name: string}[],
+		) =>
+			nodes
+				.filter(
+					(node) =>
+						!pattern.names || pattern.names.includes(node.name),
+				)
+				.map((node) => node.name),
 	}),
 	{virtual: true},
 );
@@ -77,6 +97,142 @@ const deselect = (node: {name: string}) =>
 	});
 const select = (node: {name: string}) =>
 	emit("SELECT_ON", {manager, node, event: pointerEvent});
+
+describe("useSelectManagerEvents multi select order", () => {
+	const multiPatterns = {
+		outputPatterns: {
+			sessionA: {names: ["outA1", "outA2"]},
+			sessionB: {names: ["outB1"]},
+		},
+		instancePatterns: {names: ["inst1", "inst2"]},
+	} as unknown as IUseCreateNameFilterPatternResult;
+	const node = (name: string) => ({name});
+
+	const multiSelectOn = async (nodes: {name: string}[]) => {
+		const {result} = renderHook(() =>
+			useSelectManagerEvents(
+				multiPatterns,
+				"component",
+				[],
+				true,
+				true,
+				manager as never,
+			),
+		);
+		await act(async () =>
+			emit("MULTI_SELECT_ON", {manager, nodes, event: pointerEvent}),
+		);
+		return result.current.selectedNodeNames;
+	};
+
+	beforeEach(() => mockListeners.clear());
+
+	it("keeps the pick order across pattern groups", async () => {
+		const names = await multiSelectOn([
+			node("inst1"),
+			node("outA1"),
+			node("inst2"),
+		]);
+
+		expect(names).toEqual(["inst1", "outA1", "inst2"]);
+	});
+
+	it("keeps the pick order across sessions", async () => {
+		const names = await multiSelectOn([
+			node("outB1"),
+			node("outA1"),
+			node("outA2"),
+		]);
+
+		expect(names).toEqual(["outB1", "outA1", "outA2"]);
+	});
+
+	it("skips a node matching no pattern", async () => {
+		const names = await multiSelectOn([
+			node("inst1"),
+			node("other"),
+			node("outA1"),
+		]);
+
+		expect(names).toEqual(["inst1", "outA1"]);
+	});
+
+	it("keeps the node order after a deselection", async () => {
+		const {result} = renderHook(() =>
+			useSelectManagerEvents(
+				multiPatterns,
+				"component",
+				[],
+				true,
+				true,
+				manager as never,
+			),
+		);
+		await act(async () =>
+			emit("MULTI_SELECT_OFF", {
+				manager,
+				nodes: [node("inst2"), node("outA1"), node("inst1")],
+				event: pointerEvent,
+			}),
+		);
+
+		expect(result.current.selectedNodeNames).toEqual([
+			"inst2",
+			"outA1",
+			"inst1",
+		]);
+	});
+
+	it("gives names in the manager's node order, so restoreSelection skips", async () => {
+		const multiManager = Object.assign(new MultiSelectManager(), {
+			id: "component",
+			deselectAll: jest.fn(),
+			select: jest.fn(),
+		});
+		const makeNode = (name: string) => ({
+			name,
+			data: [
+				Object.assign(new InteractionData(), {
+					restrictedManagers: ["component"],
+					interactionStates: {select: true},
+				}),
+			],
+		});
+		const nodes = [makeNode("inst1"), makeNode("outA1"), makeNode("inst2")];
+
+		const {result} = renderHook(() => ({
+			events: useSelectManagerEvents(
+				multiPatterns,
+				"component",
+				[],
+				true,
+				true,
+				multiManager as never,
+			),
+			tracked: useTrackedManagerSelection("component"),
+		}));
+		await act(async () =>
+			emit("MULTI_SELECT_ON", {
+				manager: multiManager,
+				nodes,
+				event: pointerEvent,
+			}),
+		);
+
+		restoreSelection(
+			{
+				out: nodes.map((n) => ({name: n.name, node: n})),
+			} as never,
+			"component",
+			multiManager as never,
+			result.current.events.selectedNodeNames,
+			result.current.tracked(multiManager as never),
+		);
+
+		expect(multiManager.deselectAll).not.toHaveBeenCalled();
+		expect(multiManager.select).not.toHaveBeenCalled();
+	});
+});
 
 describe("useSelectManagerEvents with a kept minimum selection", () => {
 	beforeEach(() => {

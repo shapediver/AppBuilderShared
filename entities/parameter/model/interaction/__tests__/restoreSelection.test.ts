@@ -85,7 +85,7 @@ describe("restoreSelection", () => {
 		expect(selectedNodes(manager)).toEqual([a]);
 	});
 
-	it("skips for a multi manager with the same nodes in another order", () => {
+	it("restores a multi manager holding the same nodes in another order", () => {
 		const manager = makeMulti();
 		restoreSelection(
 			available([a, b]),
@@ -94,8 +94,50 @@ describe("restoreSelection", () => {
 			["a", "b"],
 			[b, a],
 		);
+		expect(manager.deselectAll).toHaveBeenCalledTimes(1);
+		expect(selectedNodes(manager)).toEqual([a, b]);
+	});
+
+	it("skips for a multi manager with the same nodes in the same order", () => {
+		const manager = makeMulti();
+		restoreSelection(
+			available([a, b]),
+			COMPONENT,
+			manager,
+			["a", "b"],
+			[a, b],
+		);
 		expect(manager.deselectAll).not.toHaveBeenCalled();
 		expect(manager.select).not.toHaveBeenCalled();
+	});
+
+	it("skips for interleaved picks when the names follow the pick order", () => {
+		const c = makeNode("c");
+		const manager = makeMulti();
+		// e.g. instance node, output node, instance node
+		restoreSelection(
+			available([a, b, c]),
+			COMPONENT,
+			manager,
+			["c", "a", "b"],
+			[c, a, b],
+		);
+		expect(manager.deselectAll).not.toHaveBeenCalled();
+		expect(manager.select).not.toHaveBeenCalled();
+	});
+
+	it("restores three nodes held in another order in target order", () => {
+		const c = makeNode("c");
+		const manager = makeMulti();
+		restoreSelection(
+			available([a, b, c]),
+			COMPONENT,
+			manager,
+			["a", "b", "c"],
+			[a, c, b],
+		);
+		expect(manager.deselectAll).toHaveBeenCalledTimes(1);
+		expect(selectedNodes(manager)).toEqual([a, b, c]);
 	});
 
 	it("deselects all and selects again for a multi manager with a subset", () => {
@@ -186,11 +228,24 @@ describe("restoreSelection", () => {
 		expect(selectedNodes(manager)).toEqual([a]);
 	});
 
-	it("compares the current selection as a set", () => {
+	it("skips when duplicate names match the current selection in first-occurrence order", () => {
 		const manager = makeMulti();
-		restoreSelection(available([a, b]), COMPONENT, manager, ["a"], [a, a]);
+		restoreSelection(
+			available([a, b]),
+			COMPONENT,
+			manager,
+			["a", "b", "a"],
+			[a, b],
+		);
 		expect(manager.deselectAll).not.toHaveBeenCalled();
 		expect(manager.select).not.toHaveBeenCalled();
+	});
+
+	it("restores when the manager holds a duplicate of the target node", () => {
+		const manager = makeMulti();
+		restoreSelection(available([a, b]), COMPONENT, manager, ["a"], [a, a]);
+		expect(manager.deselectAll).toHaveBeenCalledTimes(1);
+		expect(selectedNodes(manager)).toEqual([a]);
 	});
 
 	it("ignores candidates without matching interaction data", () => {
