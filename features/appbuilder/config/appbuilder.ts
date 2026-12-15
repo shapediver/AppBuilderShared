@@ -2066,14 +2066,16 @@ export interface IAppBuilderSettingsJson {
 	/**
 	 * Optional AppBuilder definition, to be used instead of the
 	 * AppBuilder output of the ShapeDiver model. This is useful
-	 * for development.
+	 * for development. Without a ShapeDiver login (except on localhost),
+	 * its `agents` are replaced by the agents of the model's output.
 	 */
 	appBuilderOverride?: IAppBuilder;
 	/**
 	 * Optional agents list used instead of `IAppBuilder.agents` from the model
 	 * (and instead of `appBuilderOverride.agents` if both are set).
 	 * Useful for local development of agent features without replacing the
-	 * rest of the App Builder output.
+	 * rest of the App Builder output. Ignored without a ShapeDiver login,
+	 * except on localhost.
 	 */
 	agentOverride?: IAppBuilderAgent[];
 }

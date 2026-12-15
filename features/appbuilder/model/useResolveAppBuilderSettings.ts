@@ -15,6 +15,7 @@ export default function useResolveAppBuilderSettings(
 	// resolve session data using iframe embedding or token
 	const {
 		sessions: resolvedSessions,
+		settingsAgentsAllowed,
 		error,
 		loading,
 	} = useResolveAppBuilderSessions(settings?.sessions);
@@ -33,6 +34,7 @@ export default function useResolveAppBuilderSettings(
 
 	return {
 		settings: settingsResolved,
+		settingsAgentsAllowed,
 		error,
 		loading,
 	};

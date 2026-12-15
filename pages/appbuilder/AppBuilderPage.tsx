@@ -173,6 +173,7 @@ export default function AppBuilderPage(props: Partial<Props>) {
 		loading,
 		hasSettings,
 		hasSession,
+		settingsAgentsAllowed,
 	} = useAppBuilderSettings(defaultSessionDto);
 
 	// extract the various session types
@@ -206,6 +207,7 @@ export default function AppBuilderPage(props: Partial<Props>) {
 		controllerSession,
 		settings?.appBuilderOverride,
 		settings?.agentOverride,
+		settingsAgentsAllowed,
 	);
 	const error = settingsError ?? appBuilderError;
 

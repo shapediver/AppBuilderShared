@@ -283,6 +283,7 @@ export default function useAppBuilderSettings(
 
 	const {
 		settings: resolvedSettings,
+		settingsAgentsAllowed,
 		error: resolveError,
 		loading: resolveLoading,
 	} = useResolveAppBuilderSettings(settings);
@@ -327,6 +328,9 @@ export default function useAppBuilderSettings(
 
 	return {
 		settings: publicSettings,
+		settingsAgentsAllowed: publicSettings
+			? settingsAgentsAllowed
+			: undefined,
 		error: error || resolveError,
 		loading:
 			loading || resolveLoading || initialSavedState.status === "loading",

@@ -896,16 +896,42 @@ describe("validateAppBuilderSettingsJson theme validation singularity (R3)", () 
 			"utf8",
 		);
 		expect(source).toMatch(/from\s+["'].*parseAppBuilderJson["']/);
-		expect(source).toMatch(/from\s+["'].*applyAgentOverride["']/);
+		expect(source).toMatch(/from\s+["'].*resolveAgentsForVisitor["']/);
 		expect(source.match(/parseAppBuilderSkeleton\s*\(/g)).toHaveLength(2);
+		expect(source).toMatch(
+			/overrideActive\s*=\s*!!appBuilderOverride\s*&&\s*sessionInitialized/,
+		);
 		expect(source).not.toMatch(/validateAppBuilder/);
 		expect(source).not.toMatch(/isAppBuilderValidationEnabled/);
 		expect(source).not.toMatch(/formatAppBuilderZodError/);
-		expect(source).toMatch(
-			/appBuilderOverride\s*&&\s*sessionInitialized[\s\S]*return\s+applyAgentOverride\(\s*appBuilderOverride/,
+		const resolver = fs.readFileSync(
+			path.join(
+				SHARED_SRC_ROOT,
+				"features/appbuilder/config/resolveAgentsForVisitor.ts",
+			),
+			"utf8",
+		);
+		expect(resolver).toMatch(
+			/appBuilderOverride\s*&&\s*overrideActive[\s\S]*return\s+applyAgentOverride\(\s*appBuilderOverride/,
+		);
+		expect(resolver).not.toMatch(
+			/parseAppBuilderSkeleton\s*\(\s*appBuilderOverride/,
 		);
 		expect(source).not.toMatch(
 			/parseAppBuilderSkeleton\s*\(\s*appBuilderOverride/,
+		);
+	});
+
+	it("AppBuilderPage passes settingsAgentsAllowed from useAppBuilderSettings into useSessionWithAppBuilder", () => {
+		const page = fs.readFileSync(
+			path.join(SHARED_SRC_ROOT, "pages/appbuilder/AppBuilderPage.tsx"),
+			"utf8",
+		);
+		expect(page).toMatch(
+			/settingsAgentsAllowed[\s\S]*?\}\s*=\s*useAppBuilderSettings\(/,
+		);
+		expect(page).toMatch(
+			/useSessionWithAppBuilder\([^)]*settings\?\.agentOverride,\s*settingsAgentsAllowed,?\s*\)/,
 		);
 	});
 

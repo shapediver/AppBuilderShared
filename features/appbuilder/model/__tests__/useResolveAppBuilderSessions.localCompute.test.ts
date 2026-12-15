@@ -7,6 +7,7 @@ const PLATFORM_URL = "https://platform.test";
 
 jest.mock("@AppBuilderLib/shared/lib/platform/environment", () => ({
 	getDefaultPlatformUrl: () => "https://platform.test",
+	getEnvironmentIdentifier: () => "unknown",
 	getPlatformClientId: () => "client",
 	shouldUsePlatform: () => true,
 }));
