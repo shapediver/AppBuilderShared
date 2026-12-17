@@ -13,8 +13,11 @@ import {
 } from "../config/appbuilder";
 import type {IAppBuilderAgent} from "../config/appbuilderagent";
 import {getAppBuilderDataExportRef} from "../config/appbuilderDataExportRef";
-import {applyAgentOverride} from "../config/applyAgentOverride";
 import {parseAppBuilderSkeleton} from "../config/parseAppBuilderJson";
+import {
+	getIgnoredAgentFields,
+	resolveAgentsForVisitor,
+} from "../config/resolveAgentsForVisitor";
 
 import {useShapeDiverStoreSession} from "@AppBuilderLib/entities/session/model/useShapeDiverStoreSession";
 import {Logger} from "@AppBuilderLib/shared/lib/logger";
@@ -38,12 +41,16 @@ import {useAppBuilderSessions} from "./useAppBuilderSessions";
  * @param props session to start
  * @param appBuilderOverride optional AppBuilder data to override the data from the model
  * @param agentOverride optional agents list to override `IAppBuilder.agents`
+ * @param agentsAllowed whether agents from the settings are honored (localhost or
+ * ShapeDiver login); if not true, `agentOverride` and `appBuilderOverride.agents`
+ * are ignored and the agents of the model's own output are used
  * @returns
  */
 export function useSessionWithAppBuilder(
 	props: (IUseSessionDto & IAppBuilderSettingsSession) | undefined,
 	appBuilderOverride?: IAppBuilder,
 	agentOverride?: IAppBuilderAgent[],
+	agentsAllowed?: boolean,
 ) {
 	const namespace = props?.id ?? "";
 
@@ -98,41 +105,53 @@ export function useSessionWithAppBuilder(
 	 */
 	const validationResult = useCallback(
 		(data: IAppBuilder | string | undefined) => {
-			if (agentOverride !== undefined) {
+			const allowed = agentsAllowed === true;
+			if (allowed && agentOverride !== undefined) {
 				Logger.debug("Overriding AppBuilder agents from settings!");
 			}
-			if (appBuilderOverride && overrideActive) {
-				if (data)
-					Logger.debug("Overriding AppBuilder data from settings!");
+			if (appBuilderOverride && overrideActive && data)
+				Logger.debug("Overriding AppBuilder data from settings!");
 
-				return applyAgentOverride(appBuilderOverride, agentOverride);
-			}
-			if (!data) {
-				return applyAgentOverride(undefined, agentOverride);
-			}
-			if (typeof data === "string") {
-				let parsedJson: unknown;
-				try {
-					parsedJson = JSON.parse(data);
-				} catch (e: any) {
-					return new Error(
-						`Parsing AppBuilder JSON data failed: ${e?.message ?? "unknown error"}`,
-					);
+			const parseModelData = (): IAppBuilder | Error | undefined => {
+				if (!data) return undefined;
+				if (typeof data === "string") {
+					let parsedJson: unknown;
+					try {
+						parsedJson = JSON.parse(data);
+					} catch (e: any) {
+						return new Error(
+							`Parsing AppBuilder JSON data failed: ${e?.message ?? "unknown error"}`,
+						);
+					}
+
+					return parseAppBuilderSkeleton(parsedJson);
 				}
 
-				return applyAgentOverride(
-					parseAppBuilderSkeleton(parsedJson),
-					agentOverride,
-				);
-			}
+				return parseAppBuilderSkeleton(data);
+			};
 
-			return applyAgentOverride(
-				parseAppBuilderSkeleton(data),
+			return resolveAgentsForVisitor({
+				allowed,
+				overrideActive,
+				appBuilderOverride,
 				agentOverride,
-			);
+				parseModelData,
+			});
 		},
-		[agentOverride, appBuilderOverride, overrideActive],
+		[agentOverride, agentsAllowed, appBuilderOverride, overrideActive],
 	);
+
+	// warn once per page load about settings agents that are ignored
+	const warnedIgnoredAgentsRef = useRef(false);
+	useEffect(() => {
+		if (agentsAllowed === true || warnedIgnoredAgentsRef.current) return;
+		const fields = getIgnoredAgentFields(appBuilderOverride, agentOverride);
+		if (fields.length === 0) return;
+		warnedIgnoredAgentsRef.current = true;
+		Logger.warn(
+			`Ignoring ${fields.join(", ")} from the settings: no ShapeDiver login is present.`,
+		);
+	}, [agentsAllowed, appBuilderOverride, agentOverride]);
 
 	useEffect(() => {
 		if (!sessionApi) {

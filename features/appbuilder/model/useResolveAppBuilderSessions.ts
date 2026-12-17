@@ -1,5 +1,6 @@
 import {
 	getDefaultPlatformUrl,
+	getEnvironmentIdentifier,
 	getPlatformClientId,
 	shouldUsePlatform,
 } from "@AppBuilderLib/shared/lib/platform/environment";
@@ -10,7 +11,7 @@ import {
 	SdPlatformResponseModelPublic,
 	create,
 } from "@shapediver/sdk.platform-api-sdk-v1";
-import {useState} from "react";
+import {useRef, useState} from "react";
 import {useShallow} from "zustand/react/shallow";
 import {
 	IAppBuilderSettingsJsonSession,
@@ -286,8 +287,20 @@ export default function useResolveAppBuilderSessions(
 		controllerTicket,
 	]);
 
+	// Whether settings-defined agents may run: on localhost, or with a platform
+	// login (access token of the platform client, never a session or URL JWT).
+	// Latched when the sessions resolve, so later re-authentication cannot change it.
+	const settingsAgentsAllowedRef = useRef<boolean | undefined>(undefined);
+	if (resolvedSessions && settingsAgentsAllowedRef.current === undefined)
+		settingsAgentsAllowedRef.current =
+			getEnvironmentIdentifier() === "localhost" ||
+			(shouldUsePlatform() && !!sdkRef?.jwtToken);
+
 	return {
 		sessions: resolvedSessions,
+		settingsAgentsAllowed: resolvedSessions
+			? settingsAgentsAllowedRef.current
+			: undefined,
 		error: platformError ?? error,
 		loading,
 		resolveErrors,
