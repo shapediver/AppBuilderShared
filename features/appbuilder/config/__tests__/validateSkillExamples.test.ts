@@ -40,6 +40,7 @@ const COMMITTED_PUBLIC_FIXTURES = [
 	"example-themeOverrides-appshellTemplateExample01.json",
 	"example-sessions-slug.json",
 	"example-sessions-ticket.json",
+	"example-session-transformations.json",
 	"blank.json",
 	"SS-9463.json",
 ] as const;

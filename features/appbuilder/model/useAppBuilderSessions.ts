@@ -5,6 +5,7 @@ import {Logger} from "@AppBuilderLib/shared/lib/logger";
 import {useEventTracking} from "@AppBuilderLib/shared/lib/useEventTracking";
 import {useEffect, useMemo, useRef, useState} from "react";
 import {IAppBuilder, IAppBuilderSettingsSession} from "../config/appbuilder";
+import {useAppBuilderSessionTransformations} from "./useAppBuilderSessionTransformations";
 import {useLocalComputeSaveReload} from "./useLocalComputeSaveReload";
 import useResolveAppBuilderSessions from "./useResolveAppBuilderSessions";
 
@@ -203,6 +204,10 @@ export function useAppBuilderSessions(props: Props) {
 	);
 	useLocalComputeSaveReload(
 		(sessionData ?? []).map((session) => session.modelViewUrl),
+	);
+	useAppBuilderSessionTransformations(
+		appBuilderData,
+		stableEmbeddedSessions.map((session) => session.id),
 	);
 
 	// Close sessions that left the output, or whose slug changed. Sessions
