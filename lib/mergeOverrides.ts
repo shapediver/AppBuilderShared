@@ -1,7 +1,19 @@
 /**
+ * Keys for which `null` means "no effect" (interaction colors) and must be kept
+ * instead of deleted, otherwise the theme default comes back (SS-10948).
+ */
+const NULLABLE_KEYS = new Set([
+	"draggingColor",
+	"availableColor",
+	"hoverColor",
+	"selectionColor",
+]);
+
+/**
  * Deep-merge `source` into `target`.
  * Objects are merged recursively. Arrays and primitives in `source` replace those in `target`.
- * If a property in `source` is `null`, it is deleted from the result rather than set to `null`.
+ * If a property in `source` is `null`, it is deleted from the result rather than set to `null`,
+ * except for the interaction color keys in `NULLABLE_KEYS`, which are set to `null`.
  * Does not mutate `target`.
  */
 export function deepMerge(
@@ -27,7 +39,8 @@ export function deepMerge(
 				sv as Record<string, unknown>,
 			);
 		} else if (sv === null) {
-			delete result[k];
+			if (NULLABLE_KEYS.has(k)) result[k] = null;
+			else delete result[k];
 		} else {
 			result[k] = sv;
 		}
@@ -42,6 +55,8 @@ export function deepMerge(
  * The `settings` property is deep-merged so that individual properties from the override
  * are merged into the original settings rather than replacing the entire object.
  * If a property in `overrides` is `null`, it is deleted from the result rather than set to `null`.
+ * Exception: inside `settings`, null interaction colors (`draggingColor`, `availableColor`,
+ * `hoverColor`, `selectionColor`) are kept as `null`.
  * If `settings` in `overrides` is `null`, the `settings` property is deleted from the result.
  *
  * @param definition The original definition object.
