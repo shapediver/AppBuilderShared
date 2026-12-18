@@ -286,7 +286,15 @@ export const useStargateParameter = ({
 		}
 
 		if (value) {
-			setStatus(ParameterStatusEnum.objectSelected, count);
+			// Use the current store state: the client may have dropped while
+			// the request was running
+			const current = useShapeDiverStoreStargate.getState();
+			if (
+				current.networkStatus === NetworkStatus.connected &&
+				current.selectedClient
+			)
+				setStatus(ParameterStatusEnum.objectSelected, count);
+			else setStatus(ParameterStatusEnum.notActive);
 			handleChange(value, 0);
 		}
 	}, [parameterId, sessionId]);

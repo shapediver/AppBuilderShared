@@ -118,4 +118,55 @@ describe("useStargateParameter", () => {
 
 		expect(result.current.status).toBe(ParameterStatusEnum.notActive);
 	});
+
+	it("applies a late reply but keeps notActive after the client dropped", async () => {
+		const handleChange = jest.fn();
+		const {result} = renderHook(() =>
+			useStargateParameter({
+				parameterId: "p1",
+				parameterType: ResParameterType.STRING,
+				hasValue: false,
+				parameterFormat: undefined,
+				handleChange,
+				increaseReferenceCount: false,
+			}),
+		);
+		await waitFor(() =>
+			expect(result.current.status).toBe(
+				ParameterStatusEnum.noObjectSelected,
+			),
+		);
+
+		let resolveData: (v: unknown) => void = () => {};
+		mockGetParameterData.mockReturnValue(
+			new Promise((resolve) => {
+				resolveData = resolve;
+			}),
+		);
+
+		let pending: Promise<void> = Promise.resolve();
+		act(() => {
+			pending = result.current.onObjectAdd();
+		});
+
+		act(() => {
+			setStore({
+				networkStatus: NetworkStatus.disconnected,
+				selectedClient: undefined,
+			});
+		});
+		await waitFor(() =>
+			expect(result.current.status).toBe(ParameterStatusEnum.notActive),
+		);
+
+		await act(async () => {
+			resolveData([
+				{info: {result: "success", count: 2}, asset: {id: "asset-1"}},
+			]);
+			await pending;
+		});
+
+		expect(handleChange).toHaveBeenCalledWith("asset-1", 0);
+		expect(result.current.status).toBe(ParameterStatusEnum.notActive);
+	});
 });
