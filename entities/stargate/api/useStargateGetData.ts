@@ -14,6 +14,13 @@ import {useCallback, useContext} from "react";
 export const ERROR_TYPE_INTERRUPTED = "interrupted";
 
 /**
+ * Having no client selected is a normal user state (e.g. the client was lost).
+ * An error with this type will be thrown if no client is selected. It is not
+ * reported to Sentry.
+ */
+export const ERROR_TYPE_NO_CLIENT = "noClient";
+
+/**
  * Promises stack to keep track of pending "get data" requests.
  */
 const pendingRequestStack: Array<{reject: () => void}> = [];
@@ -46,10 +53,10 @@ export const useStargateGetData = () => {
 			return await authWrapper(async (sdkRef) => {
 				const sdk = sdkRef?.sdk;
 
-				// We can assume the Stargate SDK to be available, a client to be selected, and
-				// a current model to be available in the store.
+				// We can assume the Stargate SDK and a current model to be available.
 				// Calling this function without these conditions would be a developer error,
 				// and therefore we report it to Sentry.
+				// Having no client selected is a normal user state, it is not reported.
 				if (!sdk) {
 					const error = new Error("Stargate SDK not available");
 					errorReporting.captureException(error);
@@ -57,8 +64,9 @@ export const useStargateGetData = () => {
 				}
 
 				if (!selectedClient) {
-					const error = new Error("No client selected");
-					errorReporting.captureException(error);
+					const error: Error & {type?: typeof ERROR_TYPE_NO_CLIENT} =
+						new Error("No client selected");
+					error.type = ERROR_TYPE_NO_CLIENT;
 					throw error;
 				}
 

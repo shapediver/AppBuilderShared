@@ -1,5 +1,6 @@
 import {
 	ERROR_TYPE_INTERRUPTED,
+	ERROR_TYPE_NO_CLIENT,
 	useStargateGetData,
 } from "@AppBuilderLib/entities/stargate/api/useStargateGetData";
 import {
@@ -135,6 +136,9 @@ export const useStargateParameter = ({
 	// Update connection status based on network status, selected client,
 	// parameter type and value
 	useEffect(() => {
+		// Ignore results of stale runs (e.g. network status changed while
+		// waiting for the supported data)
+		let cancelled = false;
 		(async () => {
 			if (
 				networkStatus === NetworkStatus.none ||
@@ -146,6 +150,7 @@ export const useStargateParameter = ({
 
 			if (networkStatus === NetworkStatus.connected) {
 				const supportedData = await getSupportedData();
+				if (cancelled) return;
 				if (!supportedData) {
 					setStatus(ParameterStatusEnum.notActive);
 					return;
@@ -171,6 +176,9 @@ export const useStargateParameter = ({
 
 			setStatus(ParameterStatusEnum.unsupported);
 		})();
+		return () => {
+			cancelled = true;
+		};
 	}, [
 		networkStatus,
 		selectedClient,
@@ -220,6 +228,11 @@ export const useStargateParameter = ({
 			const e = response.error as any;
 
 			if (e.type === ERROR_TYPE_INTERRUPTED) {
+				return;
+			}
+
+			if (e.type === ERROR_TYPE_NO_CLIENT) {
+				setStatus(ParameterStatusEnum.notActive);
 				return;
 			}
 
