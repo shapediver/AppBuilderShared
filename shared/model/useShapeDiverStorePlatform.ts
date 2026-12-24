@@ -132,13 +132,10 @@ export const useShapeDiverStorePlatform =
 								},
 							});
 							try {
-								const refreshToken = localStorage.getItem(
-									LOCAL_STORAGE_REFRESH_TOKEN,
-								);
+								// Pass no token: the SDK then reads tokenStorage under a lock shared by all tabs,
+								// so tabs do not send the same single-use token. An explicit token bypasses the lock.
 								const result =
-									await client.authorization.refreshToken(
-										refreshToken ?? undefined,
-									);
+									await client.authorization.refreshToken();
 
 								const sdkRef = {
 									platformUrl,
